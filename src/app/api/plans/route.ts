@@ -1,0 +1,48 @@
+import { NextRequest, NextResponse } from "next/server";
+import { PlanRepository } from "@/server/db/repository";
+
+export const runtime = "nodejs";
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const userId = searchParams.get("userId") || "default_user";
+    const plans = PlanRepository.getPlans(userId);
+
+    return NextResponse.json({ success: true, count: plans.length, data: plans });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Internal Server Error";
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const userId = (body.userId as string) || "default_user";
+
+    if (!body.placeId || !body.date || !body.time) {
+      return NextResponse.json(
+        { success: false, error: "placeId, date, dan time wajib diisi" },
+        { status: 400 }
+      );
+    }
+
+    const newPlan = PlanRepository.createPlan(
+      {
+        id: body.id || `plan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        placeId: body.placeId,
+        date: body.date,
+        time: body.time,
+        notes: body.notes || "",
+        createdAt: new Date().toISOString(),
+      },
+      userId
+    );
+
+    return NextResponse.json({ success: true, data: newPlan }, { status: 201 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Internal Server Error";
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}
