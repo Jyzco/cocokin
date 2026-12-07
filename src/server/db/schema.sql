@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS visit_plans (
   place_id TEXT NOT NULL REFERENCES places(id) ON DELETE CASCADE,
   visit_date TEXT NOT NULL,
   visit_time TEXT NOT NULL,
+  number_of_people INTEGER NOT NULL DEFAULT 2,
+  status TEXT NOT NULL DEFAULT 'scheduled',
   notes TEXT,
   created_at TEXT DEFAULT (datetime('now'))
 );

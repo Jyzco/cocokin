@@ -98,18 +98,27 @@ export default function ManagePage() {
   const avatarSrc = authUser?.avatarUrl || profile.avatarUrl || DEFAULT_AVATAR_URL;
 
   return (
-    <div className="min-h-screen bg-[#fafafa] dark:bg-[#07090e] text-slate-900 dark:text-white pb-28 transition-colors duration-200">
-      {/* ----------------- Clean Top Header ----------------- */}
-      <header className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40 flex justify-between items-center px-4 h-14 bg-white/95 dark:bg-[#07090e]/95 backdrop-blur-md shadow-2xs border-b border-slate-200/60 dark:border-white/5 transition-colors duration-200">
-        <div>
-          <h1 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Kelola Tempat</h1>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+    <div className="min-h-screen bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb] pb-24 transition-colors duration-200">
+      {/* Sticky Header */}
+      <header className="sticky top-0 z-40 flex justify-between items-center px-4 h-16 bg-[#f7f4ef]/95 dark:bg-[#11100e]/95 backdrop-blur-md border-b border-[#e4ded4] dark:border-[#2e2a24]">
+        <div className="min-w-0">
+          <h1 className="text-base font-extrabold tracking-tight truncate">Kelola Tempat</h1>
+          <p className="text-[11px] text-[#5c554d] dark:text-[#a89f94] truncate">
             {authUser ? `${authUser.name} (${authUser.role})` : "Portal Pemilik & Admin"}
           </p>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Link
+            href="/reports"
+            className="min-h-[44px] px-3 rounded-xl bg-white hover:bg-[#efece6] dark:bg-[#1a1815] dark:hover:bg-[#24211d] border border-[#e4ded4] dark:border-[#2e2a24] text-xs font-bold text-[#b84a32] dark:text-[#e06b51] inline-flex items-center gap-1 transition-colors"
+            title="Pusat Laporan"
+          >
+            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">description</span>
+            <span>Laporan</span>
+          </Link>
           <ThemeToggle variant="icon" />
           <button
+            type="button"
             onClick={async () => {
               if (!canModerate) {
                 toast("Reset database membutuhkan sesi Admin Kurator", "error");
@@ -120,16 +129,16 @@ export default function ManagePage() {
                 if (ok) toast("Data demo berhasil direset", "success");
               }
             }}
-            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200/70 dark:bg-white/10 dark:hover:bg-white/15 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+            className="w-11 h-11 rounded-xl bg-white hover:bg-[#efece6] dark:bg-[#1a1815] dark:hover:bg-[#24211d] border border-[#e4ded4] dark:border-[#2e2a24] flex items-center justify-center text-[#5c554d] dark:text-[#a89f94] transition-colors"
             title="Reset Data Demo (Admin)"
+            aria-label="Reset Data Demo"
           >
-            <span className="material-symbols-outlined text-[19px]">restart_alt</span>
+            <span className="material-symbols-outlined text-[19px]" aria-hidden="true">restart_alt</span>
           </button>
         </div>
       </header>
 
-      {/* ----------------- Main Canvas ----------------- */}
-      <main className="pt-16 px-4 space-y-4">
+      <div className="pt-4 px-4 space-y-4">
         {/* Auth Guard Banner when role doesn't have permission */}
         {((role === "owner" && !canManagePlaces) || (role === "admin" && !canModerate)) && (
           <section className="mt-2 rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-amber-50/90 dark:bg-amber-950/30 p-3.5 space-y-2.5">
@@ -176,50 +185,50 @@ export default function ManagePage() {
         )}
 
         {/* Role Switcher Segmented Bar */}
-        <section className="mt-2">
-          <div className="relative bg-slate-100 dark:bg-white/10 rounded-full p-1 flex items-center justify-between border border-slate-200/50 dark:border-white/5">
+        <section>
+          <div className="relative bg-[#efece6] dark:bg-[#24211d] rounded-xl p-1 flex items-center justify-between border border-[#e4ded4] dark:border-[#2e2a24]">
             <button
               onClick={() => setRole("owner")}
               className={cn(
-                "relative flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs font-bold transition-colors cursor-pointer z-10 tracking-tight",
+                "relative flex-1 min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-colors z-10",
                 role === "owner"
-                  ? "text-white"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  ? "text-white dark:text-[#11100e]"
+                  : "text-[#5c554d] dark:text-[#a89f94] hover:text-[#1c1917] dark:hover:text-[#f5f1eb]"
               )}
               type="button"
             >
               {role === "owner" && (
                 <motion.div
                   layoutId="manageRolePill"
-                  className="absolute inset-0 rounded-full bg-blue-600 shadow-xs"
+                  className="absolute inset-0 rounded-lg bg-[#b84a32] dark:bg-[#e06b51]"
                   transition={{ type: "spring", stiffness: 450, damping: 30 }}
                 />
               )}
-              <span className="relative z-10 material-symbols-outlined text-[18px]">storefront</span>
+              <span className="relative z-10 material-symbols-outlined text-[18px]" aria-hidden="true">storefront</span>
               <span className="relative z-10">Pemilik Tempat</span>
             </button>
 
             <button
               onClick={() => setRole("admin")}
               className={cn(
-                "relative flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs font-bold transition-colors cursor-pointer z-10 tracking-tight",
+                "relative flex-1 min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-colors z-10",
                 role === "admin"
-                  ? "text-white"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  ? "text-white dark:text-[#11100e]"
+                  : "text-[#5c554d] dark:text-[#a89f94] hover:text-[#1c1917] dark:hover:text-[#f5f1eb]"
               )}
               type="button"
             >
               {role === "admin" && (
                 <motion.div
                   layoutId="manageRolePill"
-                  className="absolute inset-0 rounded-full bg-blue-600 shadow-xs"
+                  className="absolute inset-0 rounded-lg bg-[#b84a32] dark:bg-[#e06b51]"
                   transition={{ type: "spring", stiffness: 450, damping: 30 }}
                 />
               )}
-              <span className="relative z-10 material-symbols-outlined text-[18px]">verified_user</span>
+              <span className="relative z-10 material-symbols-outlined text-[18px]" aria-hidden="true">verified_user</span>
               <span className="relative z-10">Admin Kurator</span>
               {pendingPlaces.length > 0 && (
-                <span className="relative z-10 ml-1 bg-rose-500 text-white text-[10px] font-extrabold px-1.5 py-0.2 rounded-full tabular-nums">
+                <span className="relative z-10 ml-1 bg-[#1c1917] dark:bg-[#f5f1eb] text-white dark:text-[#11100e] text-[10px] font-extrabold px-1.5 py-0.5 rounded-md tabular-nums">
                   {pendingPlaces.length}
                 </span>
               )}
@@ -257,10 +266,10 @@ export default function ManagePage() {
                   setEditingPlace(null);
                   setNewPlaceOpen(true);
                 }}
-                className="tactile-pop flex items-center gap-1.5 bg-[#003ec5] hover:bg-[#1d55f0] text-white px-3.5 py-2 rounded-full text-xs font-bold shadow-sm transition-all shrink-0 cursor-pointer"
+                className="tactile-pop min-h-[44px] flex items-center gap-1.5 bg-[#b84a32] hover:bg-[#9e3c27] dark:bg-[#e06b51] dark:text-[#11100e] text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors shrink-0"
                 type="button"
               >
-                <span className="material-symbols-outlined text-[16px]">add</span>
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
                 <span>Tambah Tempat</span>
               </button>
             </section>
@@ -612,7 +621,7 @@ export default function ManagePage() {
             )}
           </div>
         )}
-      </main>
+      </div>
 
       {/* Sheets */}
       <NewPlaceSheet

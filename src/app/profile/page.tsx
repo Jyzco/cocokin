@@ -205,25 +205,30 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fafafa] dark:bg-[#07090e] text-slate-900 dark:text-white pb-28 transition-colors">
-      {/* ----------------- Clean Header Section ----------------- */}
-      <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#07090e]/95 backdrop-blur-md px-4 pt-4 pb-3 border-b border-slate-200/60 dark:border-white/5 shadow-2xs transition-colors">
-        <div className="flex items-center justify-between">
+    <div className="min-h-screen bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb] pb-24 transition-colors">
+      <header className="sticky top-0 z-40 bg-[#f7f4ef]/95 dark:bg-[#11100e]/95 backdrop-blur-md px-4 pt-4 pb-3 border-b border-[#e4ded4] dark:border-[#2e2a24]">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-              Akun &amp; Pengaturan
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <h1 className="text-lg font-extrabold tracking-tight">Akun &amp; Pengaturan</h1>
+            <p className="text-xs text-[#5c554d] dark:text-[#a89f94] mt-0.5">
               {authUser ? `Masuk sebagai ${authUser.role}` : "Kelola akun dan preferensi aplikasi"}
             </p>
           </div>
 
-          <ThemeToggle variant="icon" />
+          <div className="flex items-center gap-1.5">
+            <Link
+              href="/reports"
+              className="min-h-[44px] px-3 rounded-xl bg-white hover:bg-[#efece6] dark:bg-[#1a1815] dark:hover:bg-[#24211d] border border-[#e4ded4] dark:border-[#2e2a24] text-xs font-bold text-[#b84a32] dark:text-[#e06b51] inline-flex items-center gap-1"
+            >
+              <span className="material-symbols-outlined text-[17px]" aria-hidden="true">description</span>
+              <span>Laporan</span>
+            </Link>
+            <ThemeToggle variant="icon" />
+          </div>
         </div>
       </header>
 
-      {/* ----------------- Main Profile Canvas ----------------- */}
-      <main className="px-4 mt-4 space-y-4">
+      <div className="px-4 mt-4 space-y-4">
         {/* 1. User Profile Card */}
         <section className="bg-white dark:bg-[#0c0d12] rounded-2xl border border-[#c3c5d8]/30 dark:border-slate-800 p-4 shadow-xs space-y-3.5 transition-colors">
           <div className="flex items-start justify-between gap-3">
@@ -264,8 +269,8 @@ export default function ProfilePage() {
                   {profile?.email}
                 </p>
                 <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#6ffbbe] dark:bg-emerald-950 text-[#002113] dark:text-emerald-300 text-[10px] font-extrabold">
-                    <span>✨</span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#e6f4ec] dark:bg-[#143324] text-[#2a6f4e] dark:text-[#52b788] text-[10px] font-bold">
+                    <span className="material-symbols-outlined text-[12px]" aria-hidden="true">verified</span>
                     <span>{profile?.badge || "CocokIn Pro Explorer"}</span>
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase">
@@ -832,7 +837,7 @@ export default function ProfilePage() {
               <span
                 className={cn(
                   "w-1.5 h-1.5 rounded-full",
-                  dbMode === "offline" ? "bg-rose-500" : "bg-emerald-500 animate-pulse"
+                  dbMode === "offline" ? "bg-[#b84a32]" : "bg-[#2a6f4e] dark:bg-[#52b788]"
                 )}
               />
               {dbMode === "vercel-ephemeral"
@@ -890,12 +895,12 @@ export default function ProfilePage() {
           <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
             <span className="font-semibold text-[#747687] dark:text-slate-400">Status Sistem</span>
             <span className="inline-flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-[#2a6f4e] dark:bg-[#52b788]" />
               <span>Online &amp; Aktif</span>
             </span>
           </div>
         </section>
-      </main>
+      </div>
 
       {/* Avatar Switcher Modal */}
       {avatarModalOpen && (

@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
 import { AmbientHeader } from "@/components/place/AmbientHeader";
 import { ReviewsSection } from "@/components/place/ReviewsSection";
 import { VisitPlanSheet } from "@/components/place/VisitPlanSheet";
@@ -12,8 +11,10 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { ATMOSPHERES, CROWD_META, FACILITIES, labelOf } from "@/lib/constants";
 import { evaluatePlace } from "@/lib/matching";
 import type { CrowdLevel } from "@/lib/types";
+import { useWeather } from "@/lib/use-weather";
 import {
   cn,
+  estimateCrowdSlots,
   formatDistance,
   formatPriceRange,
   formatRupiah,
@@ -26,6 +27,8 @@ import {
 } from "@/lib/utils";
 import { useAppStore, usePlace, useToast } from "@/store/app-store";
 
+type DetailTab = "plan" | "info" | "reviews";
+
 export default function PlaceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -36,16 +39,41 @@ export default function PlaceDetailPage() {
   const isFav = useAppStore((s) => s.favorites.includes(id));
   const toggleFavorite = useAppStore((s) => s.toggleFavorite);
   const updateCrowd = useAppStore((s) => s.updateCrowd);
+  const addPlan = useAppStore((s) => s.addPlan);
   const allPlans = useAppStore((s) => s.plans);
   const toast = useToast((s) => s.show);
 
+  const { weather } = useWeather(
+    place?.coords.lat ?? userLocation.lat,
+    place?.coords.lng ?? userLocation.lng
+  );
+
+  const [activeTab, setActiveTab] = useState<DetailTab>("plan");
   const [planOpen, setPlanOpen] = useState(false);
   const [planKey, setPlanKey] = useState(0);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [ambientPaused, setAmbientPaused] = useState(false);
+
+  // Inline quick visit plan controls matching PDF Page 20 Screen 5
+  const days = useMemo(() => {
+    const base = new Date();
+    return Array.from({ length: 7 }, (_, i) => {
+      return new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+    });
+  }, []);
+  const [selectedDate, setSelectedDate] = useState(() => toDateKey(new Date()));
+  const [selectedSlot, setSelectedSlot] = useState("14:00");
+  const [guests, setGuests] = useState(2);
+  const [quickNotes, setQuickNotes] = useState("");
 
   const evaluation = useMemo(
     () => (place ? evaluatePlace(place, prefs, userLocation) : null),
     [place, prefs, userLocation]
+  );
+
+  const crowdForecasts = useMemo(
+    () => (place ? estimateCrowdSlots(place) : []),
+    [place]
   );
 
   const nextPlan = useMemo(() => {
@@ -66,11 +94,14 @@ export default function PlaceDetailPage() {
 
   if (!place || !evaluation) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 p-8 text-center bg-[#faf8ff] dark:bg-black text-[#131b2e] dark:text-white">
-        <span className="material-symbols-outlined text-5xl text-slate-300 dark:text-slate-600">search_off</span>
-        <h1 className="text-lg font-bold text-[#131b2e] dark:text-white">Tempat tidak ditemukan</h1>
-        <p className="text-sm text-[#434655] dark:text-slate-400">Mungkin sudah dihapus atau tidak terdaftar.</p>
-        <Link href="/" className="mt-2 rounded-full bg-[#003ec5] dark:bg-blue-600 hover:bg-[#1d55f0] px-5 py-3 text-xs font-bold text-white shadow-md transition-colors">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 p-8 text-center bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb]">
+        <span className="material-symbols-outlined text-5xl text-[#5c554d]" aria-hidden="true">search_off</span>
+        <h1 className="text-lg font-bold">Tempat tidak ditemukan</h1>
+        <p className="text-sm text-[#5c554d] dark:text-[#a89f94]">Mungkin sudah dihapus atau belum terdaftar.</p>
+        <Link
+          href="/"
+          className="mt-2 min-h-[44px] inline-flex items-center rounded-xl bg-[#b84a32] hover:bg-[#9e3c27] px-5 py-2.5 text-xs font-bold text-white transition-colors"
+        >
           Kembali ke Jelajah
         </Link>
       </div>
@@ -82,7 +113,7 @@ export default function PlaceDetailPage() {
   const goBack = () => (window.history.length > 1 ? router.back() : router.push("/"));
 
   const share = async () => {
-    const data = { title: place.name, text: `${place.name} — cek di CocokIn`, url: window.location.href };
+    const data = { title: place.name, text: `${place.name}, cek di CocokIn`, url: window.location.href };
     try {
       if (navigator.share) await navigator.share(data);
       else {
@@ -102,481 +133,635 @@ export default function PlaceDetailPage() {
   const handleReportCrowd = (level: CrowdLevel) => {
     updateCrowd(place.id, level);
     const meta = CROWD_META[level];
-    toast(`Terima kasih! Status diupdate: ${meta.label} live`, "success");
+    toast(`Status keramaian diperbarui: ${meta.label}`, "success");
   };
 
+  const handleQuickSavePlan = () => {
+    addPlan({
+      placeId: place.id,
+      date: selectedDate,
+      time: selectedSlot,
+      guests,
+      status: "scheduled",
+      notes: quickNotes.trim(),
+    });
+    setQuickNotes("");
+    toast(`Rencana disimpan: ${relativeDayLabel(selectedDate)} ${selectedSlot} (${guests} Orang)`, "success");
+  };
+
+  const dayNames = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
+
   const roundBtn =
-    "tactile-pop flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md border border-white/20 transition hover:bg-black/60 active:scale-95 shadow-md";
+    "tactile-pop flex h-11 w-11 items-center justify-center rounded-xl bg-black/50 text-white backdrop-blur-md border border-white/20 transition-colors hover:bg-black/70";
 
   return (
-    <div className="min-h-screen bg-[#faf8ff] dark:bg-black text-[#131b2e] dark:text-white pb-32 transition-colors duration-200">
-      {/* ----------------- Top Media Header (Stitch 52vh Ambient Header) ----------------- */}
+    <div className="min-h-screen bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb] pb-28 transition-colors duration-200">
       <AmbientHeader
         place={place}
+        pausedOverride={ambientPaused}
+        onTogglePlay={() => setAmbientPaused((p) => !p)}
         topLeft={
-          <button onClick={goBack} className={roundBtn} aria-label="Kembali">
-            <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+          <button type="button" onClick={goBack} className={roundBtn} aria-label="Kembali">
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
           </button>
         }
         topRight={
           <div className="flex items-center gap-2">
             <ThemeToggle
               variant="icon"
-              className="!w-10 !h-10 !bg-black/40 !text-white !backdrop-blur-md !border-white/20 hover:!bg-black/60 shadow-md"
+              className="!w-11 !h-11 !bg-black/50 !text-white !backdrop-blur-md !border-white/20 hover:!bg-black/70"
             />
-            <button onClick={share} className={roundBtn} aria-label="Bagikan">
-              <span className="material-symbols-outlined text-[20px]">ios_share</span>
+            <button type="button" onClick={share} className={roundBtn} aria-label="Bagikan tempat">
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">ios_share</span>
             </button>
-            <motion.button whileTap={{ scale: 0.8 }} onClick={onFav} className={roundBtn} aria-label="Favorit">
+            <button
+              type="button"
+              onClick={onFav}
+              className={roundBtn}
+              aria-label={isFav ? "Hapus dari Favorit" : "Simpan ke Favorit"}
+            >
               <span
-                className={cn(
-                  "material-symbols-outlined text-[20px] transition-colors",
-                  isFav ? "text-rose-500" : "text-white"
-                )}
+                className={cn("material-symbols-outlined text-[20px]", isFav ? "text-[#e06b51]" : "text-white")}
                 style={isFav ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                aria-hidden="true"
               >
                 favorite
               </span>
-            </motion.button>
+            </button>
           </div>
         }
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="px-2.5 py-0.5 rounded-lg bg-[#b84a32] text-white text-[11px] font-bold tabular-nums">
+            {match.score}% cocok
+          </span>
           {place.verification === "verified" && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#6ffbbe] text-[#002113] text-[11px] font-extrabold shadow-sm">
-              <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#2a6f4e] text-white text-[11px] font-bold">
+              <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">
                 verified
               </span>
               Terverifikasi
             </span>
           )}
-          <span className="px-2.5 py-0.5 rounded-full bg-black/40 text-white/90 backdrop-blur-md text-[11px] font-semibold">
+          <span className="px-2.5 py-0.5 rounded-lg bg-black/50 text-white text-[11px] font-semibold">
             {labelOf.category(place.category)}
           </span>
         </div>
 
-        <h1 className="mt-1.5 text-2xl font-extrabold text-white tracking-tight drop-shadow-md">
+        <h1 className="mt-1.5 text-2xl font-extrabold text-white tracking-tight">
           {place.name}
         </h1>
 
         <div className="mt-1 flex items-center gap-2 text-white/90 text-xs font-medium">
-          <div className="flex items-center text-amber-300 gap-0.5 font-bold">
-            <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+          <div className="flex items-center text-[#e9a84c] gap-0.5 font-bold">
+            <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">
               star
             </span>
             <span>{place.rating > 0 ? place.rating.toFixed(1) : "Baru"}</span>
           </div>
-          <span className="text-white/60">•</span>
+          <span>·</span>
           <span>
-            {place.reviewCount > 0 ? `(${place.reviewCount.toLocaleString("id-ID")} ulasan)` : "(Belum ada ulasan)"}
+            {place.reviewCount > 0 ? `${place.reviewCount.toLocaleString("id-ID")} ulasan` : "Belum ada ulasan"}
           </span>
-          <span className="text-white/60">•</span>
+          <span>·</span>
           <span>{place.area}</span>
         </div>
       </AmbientHeader>
 
-      {/* ----------------- Content Sheet with Stitch Layering (-mt-7 rounded-t-[28px]) ----------------- */}
-      <div className="relative -mt-7 z-30 rounded-t-[28px] bg-white dark:bg-black border-t border-[#c3c5d8]/30 dark:border-slate-800 px-4 pt-4 pb-6 space-y-5 shadow-[0_-12px_40px_-12px_rgba(15,23,42,0.12)]">
-        {/* Drag Handle Notch */}
-        <div className="w-9 h-1 bg-[#c3c5d8]/60 dark:bg-slate-700 rounded-full mx-auto mb-2" />
+      {/* Content Sheet */}
+      <div className="relative -mt-6 z-30 rounded-t-[24px] bg-[#f7f4ef] dark:bg-[#11100e] border-t border-[#e4ded4] dark:border-[#2e2a24] px-4 pt-4 pb-6 space-y-4">
+        {/* Freshness & Live Weather Row */}
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-[#1a1815] border border-[#e4ded4] dark:border-[#2e2a24] px-2.5 py-1.5 font-medium text-[#5c554d] dark:text-[#a89f94]">
+            <span className="material-symbols-outlined text-[14px] text-[#b84a32] dark:text-[#e06b51]" aria-hidden="true">
+              update
+            </span>
+            Diperbarui {timeAgo(place.crowdUpdatedAt)}
+          </span>
+
+          <div className="flex items-center gap-1.5">
+            {weather && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#1a1815] border border-[#e4ded4] dark:border-[#2e2a24] px-2.5 py-1.5 font-semibold text-[#1c1917] dark:text-[#f5f1eb] tabular-nums">
+                <span className="material-symbols-outlined text-[14px] text-[#c27d23] dark:text-[#e9a84c]" aria-hidden="true">
+                  {weather.icon}
+                </span>
+                <span>{weather.temperatureC}°C · {weather.label}</span>
+              </span>
+            )}
+          </div>
+        </div>
 
         {(place.verification !== "verified" || excludedReason) && (
-          <div className="rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
-            <span className="material-symbols-outlined text-[17px] text-amber-600 dark:text-amber-400">info</span>
+          <div className="rounded-xl border border-[#c27d23]/40 bg-[#fdf6eb] dark:bg-[#2a2013] px-3.5 py-2.5 text-xs text-[#1c1917] dark:text-[#f5f1eb] flex items-center gap-2">
+            <span className="material-symbols-outlined text-[17px] text-[#c27d23] dark:text-[#e9a84c]" aria-hidden="true">info</span>
             <span>
               {place.verification !== "verified"
-                ? `Status tempat: ${place.verification === "pending" ? "Menunggu verifikasi kurator" : `Ditolak (${place.rejectionReason || "perlu perbaikan"})`}`
+                ? `Status tempat: ${place.verification === "pending" ? "Menunggu verifikasi admin" : `Ditolak (${place.rejectionReason || "perlu perbaikan"})`}`
                 : `Catatan filter aktif: ${excludedReason}`}
             </span>
           </div>
         )}
 
-        {/* 1. Quick Fact Cards (3-column grid) */}
-        <section aria-label="Informasi Cepat" className="grid grid-cols-3 gap-2.5">
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={{ duration: 0.15 }}
-            className="bg-[#f2f3ff] dark:bg-[#0c0d12] rounded-2xl p-3 flex flex-col justify-between border border-[#c3c5d8]/20 dark:border-slate-800/80 shadow-xs"
-          >
-            <div className="w-7 h-7 rounded-full bg-[#003ec5]/10 dark:bg-blue-950 text-[#003ec5] dark:text-blue-400 flex items-center justify-center mb-1">
-              <span className="material-symbols-outlined text-[17px]">near_me</span>
-            </div>
-            <div>
-              <p className="text-[10px] text-[#747687] dark:text-slate-400 font-bold uppercase tracking-wider">Jarak</p>
-              <p className="text-xs font-bold tabular-nums text-[#131b2e] dark:text-white mt-0.5">{formatDistance(match.distanceKm, distanceUnit)}</p>
-            </div>
-          </motion.div>
-
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={{ duration: 0.15 }}
-            className="bg-[#f2f3ff] dark:bg-[#0c0d12] rounded-2xl p-3 flex flex-col justify-between border border-[#c3c5d8]/20 dark:border-slate-800/80 shadow-xs"
-          >
-            <div className="w-7 h-7 rounded-full bg-[#006c49]/10 dark:bg-emerald-950 text-[#006c49] dark:text-emerald-400 flex items-center justify-center mb-1">
-              <span className="material-symbols-outlined text-[17px]">payments</span>
-            </div>
-            <div>
-              <p className="text-[10px] text-[#747687] dark:text-slate-400 font-bold uppercase tracking-wider">Per Orang</p>
-              <p className="text-xs font-bold tabular-nums text-[#131b2e] dark:text-white mt-0.5 truncate">
-                {formatPriceRange(place.priceMin, place.priceMax)}
-              </p>
-            </div>
-          </motion.div>
-
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={{ duration: 0.15 }}
-            className="bg-[#f2f3ff] dark:bg-[#0c0d12] rounded-2xl p-3 flex flex-col justify-between border border-[#c3c5d8]/20 dark:border-slate-800/80 shadow-xs"
-          >
-            <div className="w-7 h-7 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 flex items-center justify-center mb-1">
-              <span className="material-symbols-outlined text-[17px]">schedule</span>
-            </div>
-            <div>
-              <p className={cn("text-[10px] font-bold uppercase tracking-wider", open ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
-                {open ? "Buka" : "Tutup"}
-              </p>
-              <p className="text-xs font-bold tabular-nums text-[#131b2e] dark:text-white mt-0.5">
-                {place.openHours.open}–{place.openHours.close}
-              </p>
-            </div>
-          </motion.div>
-        </section>
-
-        {/* 2. Live Crowd Status Banner & User Reporting */}
-        <section aria-label="Status Kepadatan Live" className="rounded-2xl border border-emerald-200/60 dark:border-emerald-800/50 bg-gradient-to-r from-emerald-50 via-teal-50/50 to-emerald-50 dark:from-emerald-950/40 dark:via-teal-950/30 dark:to-emerald-950/40 p-3.5 space-y-2.5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600"></span>
-              </span>
-              <span className="text-xs font-extrabold text-emerald-950 dark:text-emerald-200 tracking-tight">
-                Kondisi: {place.crowdLevel === "low" ? "Sedang Sepi" : place.crowdLevel === "medium" ? "Kepadatan Sedang" : "Cukup Ramai"}
-              </span>
-            </div>
-            <span className="text-[10px] font-semibold text-emerald-800 dark:text-emerald-300 bg-white/90 dark:bg-black/60 px-2 py-0.5 rounded-full border border-emerald-200/50 dark:border-emerald-700/50 tracking-tight tabular-nums">
-              Update {timeAgo(place.crowdUpdatedAt)}
+        {/* Quick Facts 3-column grid */}
+        <section aria-label="Informasi Cepat" className="grid grid-cols-3 gap-2">
+          <div className="bg-white dark:bg-[#1a1815] rounded-2xl p-3 border border-[#e4ded4] dark:border-[#2e2a24]">
+            <span className="material-symbols-outlined text-[18px] text-[#b84a32] dark:text-[#e06b51]" aria-hidden="true">
+              near_me
             </span>
+            <p className="text-[10px] text-[#5c554d] dark:text-[#a89f94] font-semibold mt-1">Jarak</p>
+            <p className="text-xs font-bold tabular-nums mt-0.5">{formatDistance(match.distanceKm, distanceUnit)}</p>
           </div>
 
-          <p className="text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed font-normal">
-            {place.crowdLevel === "low"
-              ? "Suasana tenang dan kondusif untuk WFC atau belajar santai dengan banyak meja kosong."
-              : place.crowdLevel === "medium"
-              ? "Suasana cukup hidup dengan beberapa meja terisi, ideal untuk ngobrol atau meeting santai."
-              : "Suasana sangat ramai dan meriah. Disarankan pesan tempat atau datang lebih awal."}
-          </p>
+          <div className="bg-white dark:bg-[#1a1815] rounded-2xl p-3 border border-[#e4ded4] dark:border-[#2e2a24]">
+            <span className="material-symbols-outlined text-[18px] text-[#2a6f4e] dark:text-[#52b788]" aria-hidden="true">
+              payments
+            </span>
+            <p className="text-[10px] text-[#5c554d] dark:text-[#a89f94] font-semibold mt-1">Per Orang</p>
+            <p className="text-xs font-bold tabular-nums mt-0.5 truncate">{formatPriceRange(place.priceMin, place.priceMax)}</p>
+          </div>
 
-          <div className="pt-1 border-t border-emerald-200/50 dark:border-emerald-800/50 flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-emerald-900 dark:text-emerald-300">Kamu di sini? Laporkan:</span>
-            <div className="flex items-center gap-1.5">
-              {(["low", "medium", "high"] as CrowdLevel[]).map((lvl) => {
-                const meta = CROWD_META[lvl];
-                const active = place.crowdLevel === lvl;
-                return (
-                  <motion.button
-                    key={lvl}
-                    type="button"
-                    whileTap={{ scale: 0.93 }}
-                    onClick={() => handleReportCrowd(lvl)}
-                    className={cn(
-                      "px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer tracking-tight",
-                      active
-                        ? "bg-emerald-700 dark:bg-emerald-600 text-white shadow-xs"
-                        : "bg-white/80 dark:bg-[#121319] text-emerald-900 dark:text-emerald-300 hover:bg-white dark:hover:bg-[#1a1b24] border border-emerald-200/60 dark:border-emerald-800/60"
-                    )}
-                  >
-                    {meta.label}
-                  </motion.button>
-                );
-              })}
-            </div>
+          <div className="bg-white dark:bg-[#1a1815] rounded-2xl p-3 border border-[#e4ded4] dark:border-[#2e2a24]">
+            <span className="material-symbols-outlined text-[18px] text-[#c27d23] dark:text-[#e9a84c]" aria-hidden="true">
+              schedule
+            </span>
+            <p className={cn("text-[10px] font-bold mt-1", open ? "text-[#2a6f4e] dark:text-[#52b788]" : "text-[#b84a32] dark:text-[#e06b51]")}>
+              {open ? "Sedang Buka" : "Tutup"}
+            </p>
+            <p className="text-xs font-bold tabular-nums mt-0.5">
+              {place.openHours.open} - {place.openHours.close}
+            </p>
           </div>
         </section>
 
-        {/* Existing Visit Plan Alert if any */}
-        {nextPlan && (
-          <Link
-            href="/saved"
-            className="flex items-center gap-3 rounded-2xl bg-[#eff4ff] dark:bg-blue-950/30 p-3 border border-[#b7c4ff] dark:border-blue-900/50 shadow-xs"
-          >
-            <div className="w-10 h-10 rounded-xl bg-[#003ec5] dark:bg-blue-600 text-white flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[20px]">calendar_today</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-[#003ec5] dark:text-blue-300 tracking-tight">
-                Rencana Kunjungan {relativeDayLabel(nextPlan.date)}, <span className="tabular-nums">{nextPlan.time}</span> WIB
+        {/* Preview Suasana Control Bar (PDF Page 20 Screen 5) */}
+        <button
+          type="button"
+          onClick={() => setSelectedImage(place.images[0])}
+          className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#1a1815] border border-[#e4ded4] dark:border-[#2e2a24] px-4 py-2.5 flex items-center justify-between text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb] hover:border-[#b84a32] transition-colors tactile-pop"
+        >
+          <span className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[19px] text-[#b84a32] dark:text-[#e06b51]" aria-hidden="true">
+              play_circle
+            </span>
+            <span>Lihat Galeri Suasana ({place.images.length} foto)</span>
+          </span>
+          <span className="text-[11px] font-semibold text-[#5c554d] dark:text-[#a89f94]">Perbesar</span>
+        </button>
+
+        {/* Segmented Tabs matching PDF Screen 5 */}
+        <div role="tablist" aria-label="Detail Tempat" className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#efece6] dark:bg-[#24211d] border border-[#e4ded4] dark:border-[#2e2a24]">
+          {[
+            { id: "plan" as const, label: "Rencana" },
+            { id: "info" as const, label: "Info & Menu" },
+            { id: "reviews" as const, label: `Ulasan (${place.reviewCount})` },
+          ].map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                aria-selected={active}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "min-h-[40px] rounded-lg px-2 py-2 text-xs font-bold transition-colors",
+                  active
+                    ? "bg-white dark:bg-[#1a1815] text-[#b84a32] dark:text-[#e06b51] shadow-2xs"
+                    : "text-[#5c554d] dark:text-[#a89f94] hover:text-[#1c1917] dark:hover:text-[#f5f1eb]"
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Tab 1: Rencana Kunjungan */}
+        {activeTab === "plan" && (
+          <div className="space-y-4">
+            {nextPlan && (
+              <Link
+                href="/saved"
+                className="flex min-h-[56px] items-center gap-3 rounded-2xl bg-[#fdf4f1] dark:bg-[#2b1a16] p-3.5 border border-[#b84a32]/30 dark:border-[#e06b51]/30"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e] flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_today</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-bold text-[#b84a32] dark:text-[#e06b51]">
+                    Terjadwal {relativeDayLabel(nextPlan.date)}, <span className="tabular-nums">{nextPlan.time}</span> WIB ({nextPlan.guests ?? 2} Orang)
+                  </p>
+                  <p className="text-[11px] text-[#5c554d] dark:text-[#a89f94] truncate">
+                    {nextPlan.notes || "Ketuk untuk kelola di halaman Rencana"}
+                  </p>
+                </div>
+                <span className="material-symbols-outlined text-[#b84a32] dark:text-[#e06b51] text-[18px]" aria-hidden="true">
+                  chevron_right
+                </span>
+              </Link>
+            )}
+
+            {/* Live Crowd & Quick Report */}
+            <section aria-label="Status Kepadatan" className="rounded-2xl border border-[#2a6f4e]/30 dark:border-[#52b788]/30 bg-[#e6f4ec] dark:bg-[#143324] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#2a6f4e] dark:bg-[#52b788]" />
+                  <span className="text-xs font-extrabold text-[#1c1917] dark:text-[#f5f1eb]">
+                    Kondisi Saat Ini: {place.crowdLevel === "low" ? "Lengang" : place.crowdLevel === "medium" ? "Kondusif" : "Ramai"}
+                  </span>
+                </div>
+                <span className="text-[10px] font-semibold text-[#2a6f4e] dark:text-[#52b788] bg-white/90 dark:bg-[#11100e]/60 px-2 py-0.5 rounded-lg tabular-nums">
+                  {timeAgo(place.crowdUpdatedAt)}
+                </span>
+              </div>
+
+              <p className="text-xs text-[#1c1917]/85 dark:text-[#f5f1eb]/85 leading-relaxed">
+                {place.crowdLevel === "low"
+                  ? "Suasana relatif tenang dan kondusif untuk fokus kerja atau belajar dengan banyak meja kosong."
+                  : place.crowdLevel === "medium"
+                  ? "Kepadatan sedang dengan beberapa area duduk terisi, cocok untuk diskusi atau nongkrong."
+                  : "Suasana sedang ramai. Disarankan datang lebih awal atau reservasi tempat."}
               </p>
-              <p className="text-[11px] text-[#434655] dark:text-slate-400 truncate">
-                {nextPlan.notes || "Ketuk untuk melihat detail dan rute di menu Rencana"}
-              </p>
-            </div>
-            <span className="material-symbols-outlined text-[#003ec5] dark:text-blue-400 text-[18px]">chevron_right</span>
-          </Link>
+
+              <div className="pt-2 border-t border-[#2a6f4e]/20 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-[#1c1917] dark:text-[#f5f1eb]">Bantu lapor kondisi:</span>
+                <div className="flex items-center gap-1.5">
+                  {(["low", "medium", "high"] as CrowdLevel[]).map((lvl) => {
+                    const meta = CROWD_META[lvl];
+                    const active = place.crowdLevel === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => handleReportCrowd(lvl)}
+                        className={cn(
+                          "min-h-[38px] px-3 py-1 rounded-xl font-bold transition-colors tactile-pop",
+                          active
+                            ? "bg-[#2a6f4e] dark:bg-[#52b788] text-white dark:text-[#11100e]"
+                            : "bg-white dark:bg-[#1a1815] text-[#1c1917] dark:text-[#f5f1eb] border border-[#2a6f4e]/25"
+                        )}
+                      >
+                        {meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* 4-slot Prakiraan Keramaian + Date + Guests Stepper (PDF Page 20 Screen 5) */}
+            <section aria-label="Jadwalkan Kunjungan" className="rounded-2xl bg-white dark:bg-[#1a1815] border border-[#e4ded4] dark:border-[#2e2a24] p-4 space-y-4">
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <h2 className="text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb]">Pilih Tanggal Kunjungan</h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlanKey((k) => k + 1);
+                      setPlanOpen(true);
+                    }}
+                    className="text-[11px] font-bold text-[#b84a32] dark:text-[#e06b51] hover:underline"
+                  >
+                    14 Hari Lengkap
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                  {days.map((d) => {
+                    const key = toDateKey(d);
+                    const active = key === selectedDate;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setSelectedDate(key)}
+                        className={cn(
+                          "flex flex-col items-center justify-center min-w-[54px] h-16 rounded-xl border transition-colors tactile-pop",
+                          active
+                            ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e] border-transparent"
+                            : "bg-[#f7f4ef] dark:bg-[#24211d] border-[#e4ded4] dark:border-[#2e2a24] text-[#5c554d] dark:text-[#a89f94]"
+                        )}
+                      >
+                        <span className="text-[10px] font-semibold">{dayNames[d.getDay()]}</span>
+                        <span className="text-base font-extrabold tabular-nums my-0.5">{String(d.getDate()).padStart(2, "0")}</span>
+                        <span className="text-[9px] font-semibold uppercase">{monthNames[d.getMonth()]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <h2 className="text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb]">Pilih Jam Rencana Kunjungan</h2>
+                  <span className="text-[10px] font-medium text-[#5c554d] dark:text-[#a89f94]">
+                    Prakiraan keramaian (estimasi)
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {crowdForecasts.map((slot) => {
+                    const active = selectedSlot === slot.time;
+                    return (
+                      <button
+                        key={slot.time}
+                        type="button"
+                        onClick={() => setSelectedSlot(slot.time)}
+                        className={cn(
+                          "min-h-[54px] rounded-xl p-2 border text-center transition-colors tactile-pop flex flex-col items-center justify-center",
+                          active
+                            ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e] border-transparent"
+                            : "bg-[#f7f4ef] dark:bg-[#24211d] border-[#e4ded4] dark:border-[#2e2a24] text-[#1c1917] dark:text-[#f5f1eb]"
+                        )}
+                      >
+                        <span className="text-xs font-extrabold tabular-nums">{slot.time}</span>
+                        <span
+                          className={cn(
+                            "text-[10px] font-bold mt-0.5 uppercase",
+                            active
+                              ? "text-white/95 dark:text-[#11100e]"
+                              : slot.level === "low"
+                              ? "text-[#2a6f4e] dark:text-[#52b788]"
+                              : slot.level === "medium"
+                              ? "text-[#c27d23] dark:text-[#e9a84c]"
+                              : "text-[#b84a32] dark:text-[#e06b51]"
+                          )}
+                        >
+                          {slot.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-[#f7f4ef] dark:bg-[#24211d] border border-[#e4ded4] dark:border-[#2e2a24] p-3 flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb]">Jumlah Orang</span>
+                  <p className="text-[11px] text-[#5c554d] dark:text-[#a89f94]">Untuk dicatat di agenda kunjungan</p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setGuests((g) => Math.max(1, g - 1))}
+                    disabled={guests <= 1}
+                    aria-label="Kurangi jumlah orang"
+                    className="h-11 w-11 rounded-xl bg-white dark:bg-[#1a1815] border border-[#e4ded4] dark:border-[#2e2a24] flex items-center justify-center disabled:opacity-40"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span>
+                  </button>
+                  <span className="min-w-[56px] text-center text-xs font-bold tabular-nums">
+                    {guests} Orang
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setGuests((g) => Math.min(20, g + 1))}
+                    disabled={guests >= 20}
+                    aria-label="Tambah jumlah orang"
+                    className="h-11 w-11 rounded-xl bg-white dark:bg-[#1a1815] border border-[#e4ded4] dark:border-[#2e2a24] flex items-center justify-center disabled:opacity-40"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="detail-quick-notes" className="block text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb] mb-1.5">
+                  Catatan Kunjungan (Opsional)
+                </label>
+                <input
+                  id="detail-quick-notes"
+                  type="text"
+                  value={quickNotes}
+                  onChange={(e) => setQuickNotes(e.target.value)}
+                  placeholder="Contoh: Zona fokus AC lantai 2 dekat colokan"
+                  className="w-full min-h-[44px] rounded-xl bg-[#f7f4ef] dark:bg-[#24211d] border border-[#e4ded4] dark:border-[#2e2a24] px-3 text-xs text-[#1c1917] dark:text-[#f5f1eb] placeholder:text-[#5c554d]/70 focus:outline-none focus:border-[#b84a32]"
+                />
+              </div>
+            </section>
+          </div>
         )}
 
-        {/* 3. "Kenapa Cocok?" (CocokIn Match Breakdown Bento Card with Animated Spring Bars) */}
-        <section aria-label="Analisis Kecocokan" className="bg-[#f2f3ff] dark:bg-[#0c0d12] rounded-2xl p-4 border border-[#c3c5d8]/30 dark:border-slate-800 flex flex-col gap-3.5 shadow-xs">
-          <div className="flex items-center justify-between pb-1 border-b border-[#c3c5d8]/20 dark:border-slate-800">
-            <div className="flex flex-col">
-              <span className="text-[10px] font-extrabold text-[#003ec5] dark:text-blue-400 tracking-wider uppercase">
-                CocokIn Match
-              </span>
-              <h2 className="text-sm font-bold text-[#131b2e] dark:text-white tracking-tight">Kenapa Cocok?</h2>
-            </div>
-            <div className="flex items-center gap-1 bg-[#6ffbbe] text-[#002113] px-3 py-1 rounded-full font-extrabold text-xs shadow-xs tracking-tight">
-              <span>✨</span>
-              <span className="tabular-nums">{match.score}% Cocok</span>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-3">
-            {match.components.map((comp, idx) => {
-              const pct = Math.round(comp.value * 100);
-              const icon =
-                comp.key === "atmosphere"
-                  ? "mood"
-                  : comp.key === "budget"
-                  ? "payments"
-                  : comp.key === "facilities"
-                  ? "wifi"
-                  : comp.key === "distance"
-                  ? "near_me"
-                  : comp.key === "activity"
-                  ? "local_activity"
-                  : "storefront";
-
-              return (
-                <div key={comp.key} className="flex flex-col gap-1.5">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-[#131b2e] dark:text-white font-semibold flex items-center gap-1.5 tracking-tight">
-                      <span className="material-symbols-outlined text-[16px] text-[#003ec5] dark:text-blue-400">
-                        {icon}
-                      </span>
-                      {comp.label}
-                    </span>
-                    <span className="text-[#003ec5] dark:text-blue-400 font-extrabold tabular-nums">{pct}%</span>
-                  </div>
-                  <div className="w-full bg-[#c3c5d8]/30 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${pct}%` }}
-                      transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1], delay: idx * 0.08 }}
-                      className="bg-[#003ec5] dark:bg-blue-500 h-full rounded-full"
-                    />
-                  </div>
+        {/* Tab 2: Informasi & Menu */}
+        {activeTab === "info" && (
+          <div className="space-y-4">
+            {/* Kenapa Cocok */}
+            <section aria-label="Analisis Kecocokan" className="bg-white dark:bg-[#1a1815] rounded-2xl p-4 border border-[#e4ded4] dark:border-[#2e2a24] space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[#efece6] dark:border-[#2e2a24]">
+                <div>
+                  <span className="text-[11px] font-bold text-[#b84a32] dark:text-[#e06b51]">CocokIn Match</span>
+                  <h2 className="text-sm font-bold text-[#1c1917] dark:text-[#f5f1eb]">Kenapa Cocok untukmu?</h2>
                 </div>
-              );
-            })}
-          </div>
-        </section>
+                <span className="bg-[#e6f4ec] dark:bg-[#143324] text-[#2a6f4e] dark:text-[#52b788] px-3 py-1 rounded-lg font-extrabold text-xs tabular-nums">
+                  {match.score}% Cocok
+                </span>
+              </div>
 
-        {/* 4. Interactive Map Card (OpenStreetMap) */}
-        <section aria-label="Lokasi dan Peta" className="bg-[#f2f3ff] dark:bg-[#0c0d12] rounded-2xl p-3.5 border border-[#c3c5d8]/30 dark:border-slate-800 flex flex-col gap-3 shadow-xs">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold text-[#131b2e] dark:text-white flex items-center gap-1.5 tracking-tight">
-              <span className="material-symbols-outlined text-[#003ec5] dark:text-blue-400 text-[18px]">location_on</span>
-              Lokasi Tempat
-            </h2>
-            <span className="text-[11px] text-[#747687] dark:text-slate-400 font-medium">{place.area}</span>
-          </div>
+              <div className="space-y-2.5">
+                {match.components.map((comp) => {
+                  const pct = Math.round(comp.value * 100);
+                  return (
+                    <div key={comp.key} className="space-y-1">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="font-semibold text-[#1c1917] dark:text-[#f5f1eb]">{comp.label}</span>
+                        <span className="font-bold text-[#b84a32] dark:text-[#e06b51] tabular-nums">{pct}%</span>
+                      </div>
+                      <div className="w-full bg-[#efece6] dark:bg-[#24211d] h-2 rounded-full overflow-hidden">
+                        <div
+                          className="bg-[#b84a32] dark:bg-[#e06b51] h-full rounded-full transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
 
-          <div className="relative w-full h-44 rounded-xl overflow-hidden border border-[#c3c5d8]/40 dark:border-slate-800 bg-slate-200 dark:bg-slate-900">
-            <iframe
-              title={`Peta lokasi ${place.name}`}
-              src={openStreetMapEmbedUrl(place.coords)}
-              className="w-full h-full border-0"
-              loading="lazy"
-            />
-            <div className="pointer-events-none absolute bottom-2 right-2 bg-white/95 dark:bg-black/85 backdrop-blur-md px-2 py-1 rounded-md text-[10px] font-bold text-[#434655] dark:text-slate-300 flex items-center gap-1 border border-[#c3c5d8]/30 dark:border-white/10 tracking-tight shadow-xs">
-              <span className="material-symbols-outlined text-[13px] text-[#003ec5] dark:text-blue-400">explore</span>
-              <span className="tabular-nums">{formatDistance(match.distanceKm, distanceUnit)}</span> dari kamu
-            </div>
-          </div>
-
-          <p className="text-xs text-[#434655] dark:text-slate-300 leading-relaxed font-normal">{place.address}</p>
-
-          <motion.a
-            whileTap={{ scale: 0.96 }}
-            href={googleMapsDirectionUrl(place.coords, place.name)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full h-10 rounded-full bg-white dark:bg-[#121319] border border-[#c3c5d8]/60 dark:border-slate-800 hover:bg-[#f2f3ff] dark:hover:bg-[#1a1b24] text-[#003ec5] dark:text-blue-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs tracking-tight"
-          >
-            <span className="material-symbols-outlined text-[17px]">directions</span>
-            Buka di Google Maps
-          </motion.a>
-        </section>
-
-        {/* Suasana & Fasilitas */}
-        <section aria-label="Suasana dan Fasilitas" className="bg-[#f2f3ff] dark:bg-[#0c0d12] rounded-2xl p-4 border border-[#c3c5d8]/30 dark:border-slate-800 space-y-3.5 shadow-xs">
-          <div>
-            <h2 className="text-xs font-bold text-[#131b2e] dark:text-white tracking-tight mb-2">Suasana Tempat</h2>
-            <div className="flex flex-wrap gap-1.5">
-              {place.atmospheres.map((a) => {
-                const meta = ATMOSPHERES.find((item) => item.value === a);
-                const matched = match.matchedAtmospheres.includes(a);
-                return (
-                  <span
-                    key={a}
-                    className={cn(
-                      "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border",
-                      matched
-                        ? "bg-[#003ec5] dark:bg-blue-600 text-white border-transparent"
-                        : "bg-white dark:bg-[#121319] text-[#434655] dark:text-slate-300 border-[#c3c5d8]/40 dark:border-slate-800"
-                    )}
-                  >
-                    <span>{meta?.emoji ?? "✨"}</span>
-                    <span>{meta?.label ?? a}</span>
+            {/* Lokasi & Peta OSM */}
+            <section aria-label="Lokasi dan Peta" className="bg-white dark:bg-[#1a1815] rounded-2xl p-3.5 border border-[#e4ded4] dark:border-[#2e2a24] space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[#b84a32] dark:text-[#e06b51] text-[18px]" aria-hidden="true">
+                    location_on
                   </span>
-                );
-              })}
-            </div>
-          </div>
+                  Lokasi Tempat
+                </h2>
+                <span className="text-[11px] text-[#5c554d] dark:text-[#a89f94] font-medium">{place.area}</span>
+              </div>
 
-          <div className="pt-2.5 border-t border-[#c3c5d8]/25 dark:border-slate-800">
-            <h2 className="text-xs font-bold text-[#131b2e] dark:text-white tracking-tight mb-2">Fasilitas Tersedia</h2>
-            <div className="grid grid-cols-3 gap-1.5">
-              {place.facilities.map((f) => {
-                const meta = FACILITIES.find((item) => item.value === f);
-                const Icon = meta?.icon;
-                return (
-                  <div
-                    key={f}
-                    className="flex items-center gap-1.5 rounded-xl bg-white dark:bg-[#121319] px-2.5 py-2 border border-[#c3c5d8]/30 dark:border-slate-800 text-[11px] font-semibold text-[#131b2e] dark:text-slate-200"
-                  >
-                    {Icon && <Icon className="w-3.5 h-3.5 text-[#003ec5] dark:text-blue-400 shrink-0" />}
-                    <span className="truncate">{meta?.label ?? f}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* 5. Galeri Suasana (3-column photo grid) */}
-        <section aria-label="Galeri Foto" className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[#131b2e] dark:text-white tracking-tight">Galeri Suasana</h2>
-            <span className="text-xs text-[#747687] dark:text-slate-400 tabular-nums">{place.images.length} foto tersedia</span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            {place.images.map((img, i) => (
-              <motion.div
-                key={i}
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={() => setSelectedImage(img)}
-                className="aspect-square rounded-xl overflow-hidden relative cursor-pointer border border-[#c3c5d8]/30 dark:border-slate-800 group shadow-xs"
-              >
-                <SmartImage
-                  src={img}
-                  alt={`${place.name} foto ${i + 1}`}
-                  category={place.category}
-                  className="w-full h-full object-cover transition-transform duration-300"
+              <div className="relative w-full h-44 rounded-xl overflow-hidden border border-[#e4ded4] dark:border-[#2e2a24] bg-[#efece6] dark:bg-[#24211d]">
+                <iframe
+                  title={`Peta lokasi ${place.name}`}
+                  src={openStreetMapEmbedUrl(place.coords)}
+                  width="400"
+                  height="176"
+                  className="w-full h-full border-0"
+                  loading="lazy"
                 />
-                <div className="absolute bottom-1.5 left-1.5 bg-black/60 backdrop-blur-xs text-white text-[9px] font-bold px-1.5 py-0.5 rounded tracking-tight">
-                  {i === 0 ? "Indoor" : i === 1 ? "Kopi" : "Outdoor"}
+                <div className="pointer-events-none absolute bottom-2 right-2 bg-white/95 dark:bg-[#1a1815]/95 px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#1c1917] dark:text-[#f5f1eb] border border-[#e4ded4] dark:border-[#2e2a24] tabular-nums">
+                  {formatDistance(match.distanceKm, distanceUnit)} dari kamu
                 </div>
-              </motion.div>
-            ))}
-          </div>
-        </section>
+              </div>
 
-        {/* 6. Daftar Menu Populer (Receipt Style) */}
-        <section aria-label="Menu Favorit" className="bg-[#f2f3ff] dark:bg-[#0c0d12] rounded-2xl p-4 border border-[#c3c5d8]/30 dark:border-slate-800 flex flex-col gap-3 shadow-xs">
-          <div className="flex items-center justify-between border-b border-[#c3c5d8]/30 dark:border-slate-800 pb-2.5">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[#003ec5] dark:text-blue-400 text-[20px]">restaurant_menu</span>
-              <h2 className="text-sm font-bold text-[#131b2e] dark:text-white tracking-tight">Menu Populer</h2>
-            </div>
-            <span className="text-[10px] font-extrabold text-[#006c49] bg-[#6ffbbe]/50 px-2 py-0.5 rounded-full tracking-tight">
-              Paling Laris
-            </span>
-          </div>
+              <p className="text-xs text-[#5c554d] dark:text-[#a89f94] leading-relaxed">{place.address}</p>
+            </section>
 
-          <div className="flex flex-col gap-3 pt-1">
-            {menuGroups.map(([groupName, items]) => (
-              <div key={groupName} className="space-y-1.5">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#747687] dark:text-slate-400">
-                  {groupName}
-                </p>
-                {items.map((item, idx) => (
-                  <div key={`${groupName}-${idx}`} className="flex items-center justify-between text-xs py-1 border-b border-slate-200/50 dark:border-slate-800/80 last:border-none">
-                    <p className="font-bold text-[#131b2e] dark:text-white tracking-tight">{item.name}</p>
-                    <span className="font-extrabold tabular-nums text-[#003ec5] dark:text-blue-400 tracking-tight">{formatRupiah(item.price)}</span>
+            {/* Suasana & Fasilitas */}
+            <section aria-label="Suasana dan Fasilitas" className="bg-white dark:bg-[#1a1815] rounded-2xl p-4 border border-[#e4ded4] dark:border-[#2e2a24] space-y-3.5">
+              <div>
+                <h2 className="text-xs font-bold mb-2">Suasana Tempat</h2>
+                <div className="flex flex-wrap gap-1.5">
+                  {place.atmospheres.map((a) => {
+                    const meta = ATMOSPHERES.find((item) => item.value === a);
+                    const matched = match.matchedAtmospheres.includes(a);
+                    return (
+                      <span
+                        key={a}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border",
+                          matched
+                            ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e] border-transparent"
+                            : "bg-[#f7f4ef] dark:bg-[#24211d] text-[#5c554d] dark:text-[#a89f94] border-[#e4ded4] dark:border-[#2e2a24]"
+                        )}
+                      >
+                        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                          {meta?.icon ?? "auto_awesome"}
+                        </span>
+                        <span>{meta?.label ?? a}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-2.5 border-t border-[#efece6] dark:border-[#2e2a24]">
+                <h2 className="text-xs font-bold mb-2">Fasilitas Tersedia</h2>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {place.facilities.map((f) => {
+                    const meta = FACILITIES.find((item) => item.value === f);
+                    const Icon = meta?.icon;
+                    return (
+                      <div
+                        key={f}
+                        className="flex items-center gap-1.5 rounded-xl bg-[#f7f4ef] dark:bg-[#24211d] px-2.5 py-2 border border-[#e4ded4] dark:border-[#2e2a24] text-[11px] font-semibold"
+                      >
+                        {Icon && <Icon className="w-3.5 h-3.5 text-[#b84a32] dark:text-[#e06b51] shrink-0" aria-hidden="true" />}
+                        <span className="truncate">{meta?.label ?? f}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* Menu */}
+            <section aria-label="Menu Populer" className="bg-white dark:bg-[#1a1815] rounded-2xl p-4 border border-[#e4ded4] dark:border-[#2e2a24] space-y-3">
+              <div className="flex items-center justify-between border-b border-[#efece6] dark:border-[#2e2a24] pb-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[#b84a32] dark:text-[#e06b51] text-[20px]" aria-hidden="true">
+                    restaurant_menu
+                  </span>
+                  <h2 className="text-sm font-bold">Menu &amp; Perkiraan Harga</h2>
+                </div>
+                <span className="text-[10px] font-semibold text-[#5c554d] dark:text-[#a89f94]">
+                  Update {timeAgo(place.menuUpdatedAt)}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {menuGroups.map(([groupName, items]) => (
+                  <div key={groupName} className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-[#5c554d] dark:text-[#a89f94]">{groupName}</p>
+                    {items.map((item, idx) => (
+                      <div
+                        key={`${groupName}-${idx}`}
+                        className="flex items-center justify-between text-xs py-1.5 border-b border-[#efece6] dark:border-[#2e2a24] last:border-none"
+                      >
+                        <p className="font-semibold">{item.name}</p>
+                        <span className="font-bold tabular-nums text-[#b84a32] dark:text-[#e06b51]">
+                          {formatRupiah(item.price)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 ))}
               </div>
-            ))}
+            </section>
           </div>
-        </section>
+        )}
 
-        {/* 7. Ulasan Pengunjung */}
-        <ReviewsSection place={place} />
+        {/* Tab 3: Ulasan */}
+        {activeTab === "reviews" && <ReviewsSection place={place} />}
       </div>
 
-      {/* ----------------- Sticky Bottom Action Dock (Stitch Sub-page Dock) ----------------- */}
-      <div className="fixed bottom-0 inset-x-0 mx-auto max-w-[430px] z-50 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white/95 dark:bg-black/90 backdrop-blur-md border-t border-[#c3c5d8]/30 dark:border-slate-800 flex items-center gap-2 shadow-[0_-8px_30px_-5px_rgba(15,23,42,0.12)]">
-        <motion.a
-          whileTap={{ scale: 0.96 }}
+      {/* Sticky Bottom Dock (PDF Page 20 Screen 5: Navigasi + Simpan Rencana) */}
+      <div className="fixed bottom-0 inset-x-0 mx-auto max-w-[430px] z-40 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white/95 dark:bg-[#1a1815]/95 backdrop-blur-md border-t border-[#e4ded4] dark:border-[#2e2a24] flex items-center gap-2">
+        <a
           href={googleMapsDirectionUrl(place.coords, place.name)}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex-1 h-12 rounded-full border border-[#c3c5d8] dark:border-slate-800 hover:border-[#003ec5] dark:hover:border-blue-500 bg-white dark:bg-[#121319] text-[#131b2e] dark:text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all tracking-tight"
+          className="min-h-[48px] px-4 rounded-xl border border-[#e4ded4] dark:border-[#2e2a24] hover:border-[#b84a32] bg-[#f7f4ef] dark:bg-[#24211d] text-[#1c1917] dark:text-[#f5f1eb] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors tactile-pop"
         >
-          <span className="material-symbols-outlined text-[18px] text-[#003ec5] dark:text-blue-400">directions</span>
-          <span>Petunjuk Arah</span>
-        </motion.a>
+          <span className="material-symbols-outlined text-[18px] text-[#b84a32] dark:text-[#e06b51]" aria-hidden="true">
+            directions
+          </span>
+          <span>Navigasi</span>
+        </a>
 
-        <motion.button
-          whileTap={{ scale: 0.96 }}
-          onClick={() => {
-            setPlanKey((k) => k + 1);
-            setPlanOpen(true);
-          }}
-          className="flex-1 h-12 rounded-full bg-[#1d55f0] dark:bg-blue-600 hover:bg-[#003ec5] dark:hover:bg-blue-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-blue-600/30 transition-all cursor-pointer tracking-tight"
+        <button
           type="button"
+          onClick={handleQuickSavePlan}
+          className="flex-1 min-h-[48px] rounded-xl bg-[#b84a32] dark:bg-[#e06b51] hover:bg-[#9e3c27] text-white dark:text-[#11100e] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors tactile-pop tabular-nums"
         >
-          <span className="material-symbols-outlined text-[18px]">calendar_add_on</span>
-          <span>Buat Rencana</span>
-        </motion.button>
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">bookmark_add</span>
+          <span>Simpan Rencana ({selectedSlot})</span>
+        </button>
       </div>
 
-      {/* Lightbox Modal with Spring Scale Animation */}
-      <AnimatePresence>
-        {selectedImage && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setSelectedImage(null)}
-            className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer"
-          >
-            <motion.div
-              initial={{ scale: 0.88, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.88, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 400, damping: 28 }}
-              className="relative max-w-lg w-full max-h-[80vh]"
-              onClick={(e) => e.stopPropagation()}
+      {/* Gallery Lightbox */}
+      {selectedImage && (
+        <div
+          onClick={() => setSelectedImage(null)}
+          className="fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-4 gap-3"
+        >
+          <div className="relative max-w-md w-full space-y-3" onClick={(e) => e.stopPropagation()}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={selectedImage}
+              alt={`${place.name} galeri`}
+              width={640}
+              height={420}
+              className="w-full h-auto rounded-2xl max-h-[65vh] object-contain mx-auto"
+            />
+            {place.images.length > 1 && (
+              <div className="flex justify-center gap-2 overflow-x-auto no-scrollbar">
+                {place.images.map((img, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setSelectedImage(img)}
+                    className={cn(
+                      "w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0",
+                      selectedImage === img ? "border-[#e06b51]" : "border-white/30"
+                    )}
+                    aria-label={`Lihat foto ${idx + 1}`}
+                  >
+                    <SmartImage src={img} alt="" className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setSelectedImage(null)}
+              className="w-full min-h-[44px] rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={selectedImage} alt="" className="w-full h-auto rounded-2xl max-h-[80vh] object-contain shadow-2xl" />
-              <button
-                onClick={() => setSelectedImage(null)}
-                className="absolute top-2 right-2 p-2 bg-black/60 rounded-full text-white cursor-pointer hover:bg-black/80 transition-colors"
-                aria-label="Tutup foto"
-              >
-                <span className="material-symbols-outlined text-lg">close</span>
-              </button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              Tutup Galeri
+            </button>
+          </div>
+        </div>
+      )}
 
-      {/* Visit Plan Modal Sheet */}
       <VisitPlanSheet key={planKey} place={place} open={planOpen} onClose={() => setPlanOpen(false)} />
     </div>
   );

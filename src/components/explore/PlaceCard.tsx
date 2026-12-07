@@ -5,10 +5,18 @@ import { motion } from "framer-motion";
 import { SmartImage } from "@/components/ui/SmartImage";
 import { labelOf } from "@/lib/constants";
 import type { MatchResult } from "@/lib/types";
-import { cn, formatDistance, formatPriceRange, isOpenNow } from "@/lib/utils";
+import { cn, describeBudgetFit, formatDistance, formatPriceRange, isOpenNow } from "@/lib/utils";
 import { useAppStore, useToast } from "@/store/app-store";
 
-export function PlaceCard({ match, rank }: { match: MatchResult; rank: number }) {
+export function PlaceCard({
+  match,
+  rank,
+  maxBudget,
+}: {
+  match: MatchResult;
+  rank: number;
+  maxBudget: number;
+}) {
   const { place, score, distanceKm, matchedAtmospheres } = match;
   const isFav = useAppStore((s) => s.favorites.includes(place.id));
   const distanceUnit = useAppStore((s) => s.settings?.distanceUnit ?? "km");
@@ -16,7 +24,6 @@ export function PlaceCard({ match, rank }: { match: MatchResult; rank: number })
   const toast = useToast((s) => s.show);
   const open = isOpenNow(place.openHours);
 
-  // Top 2 atmosphere highlights
   const tags = matchedAtmospheres.length > 0
     ? matchedAtmospheres.slice(0, 2)
     : place.atmospheres.slice(0, 2);
@@ -28,104 +35,105 @@ export function PlaceCard({ match, rank }: { match: MatchResult; rank: number })
     toast(added ? "Disimpan ke Favorit" : "Dihapus dari Favorit", added ? "success" : "default");
   };
 
-  const crowdColors = {
-    low: { bg: "bg-emerald-500", label: "Sepi" },
-    medium: { bg: "bg-amber-500", label: "Sedang" },
-    high: { bg: "bg-rose-500", label: "Ramai" },
+  const crowdMeta = {
+    low: { dot: "bg-[#2a6f4e] dark:bg-[#52b788]", label: "Lengang" },
+    medium: { dot: "bg-[#c27d23] dark:bg-[#e9a84c]", label: "Kondusif" },
+    high: { dot: "bg-[#b84a32] dark:bg-[#e06b51]", label: "Ramai" },
   }[place.crowdLevel];
 
   return (
     <motion.article
       layout
-      initial={{ opacity: 0, y: 16, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      whileHover={{ y: -3 }}
-      transition={{
-        type: "spring",
-        stiffness: 380,
-        damping: 28,
-        delay: Math.min(rank * 0.04, 0.25),
-      }}
-      className="group relative overflow-hidden rounded-2xl bg-white dark:bg-[#0c0d12] border border-slate-200/80 dark:border-white/8 shadow-[0_2px_10px_-2px_rgba(0,0,0,0.06)] hover:shadow-[0_12px_28px_-6px_rgba(0,62,197,0.12)] dark:hover:shadow-[0_12px_32px_-6px_rgba(0,0,0,0.7)] hover:border-blue-500/30 dark:hover:border-blue-500/30 transition-all duration-300"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.22, delay: Math.min(rank * 0.03, 0.18) }}
+      className="group relative overflow-hidden rounded-2xl bg-white dark:bg-[#1a1815] border border-[#e4ded4] dark:border-[#2e2a24] hover:border-[#b84a32]/50 dark:hover:border-[#e06b51]/50 transition-colors"
     >
       <Link href={`/place/${place.id}`} className="block">
-        {/* Clean Image Area with Ken Burns touch on hover */}
-        <div className="relative w-full h-44 overflow-hidden bg-slate-900">
+        <div className="relative w-full aspect-[16/10] overflow-hidden bg-[#24211d]">
           <SmartImage
             src={place.images[0]}
             alt={place.name}
             category={place.category}
+            fetchPriority={rank === 0 ? "high" : undefined}
             className="w-full h-full object-cover"
-            imgClassName="transition-transform duration-700 ease-out group-hover:scale-108"
+            imgClassName="transition-transform duration-500 ease-out group-hover:scale-105"
           />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-black/20" />
 
-          {/* Unified Match & Crowd Capsule */}
+          {/* Top Left: Rank + Match % + Crowd State */}
           <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 dark:bg-black/85 backdrop-blur-md shadow-xs border border-white/20 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white">
-              <span className="text-blue-600 dark:text-blue-400 font-extrabold tabular-nums tracking-tight">
-                {score}% Cocok
+            <span className="inline-flex items-center px-2 py-1 rounded-lg bg-[#1c1917]/85 text-white text-[11px] font-bold tabular-nums">
+              #{rank + 1}
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/95 dark:bg-[#1a1815]/95 border border-[#e4ded4] dark:border-[#2e2a24] text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb]">
+              <span className="text-[#b84a32] dark:text-[#e06b51] font-extrabold tabular-nums">
+                {score}% cocok
               </span>
-              <span className="text-slate-300 dark:text-slate-600">•</span>
-              <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tracking-tight">
-                <span className={cn("w-1.5 h-1.5 rounded-full animate-pulse", crowdColors.bg)} />
-                {crowdColors.label}
+              <span className="text-[#a89f94]">·</span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5c554d] dark:text-[#a89f94]">
+                <span className={cn("w-1.5 h-1.5 rounded-full", crowdMeta.dot)} />
+                {crowdMeta.label}
               </span>
             </span>
           </div>
 
-          {/* Subtle Bottom Indicators on Image */}
-          <div className="absolute bottom-2.5 left-3 flex items-center gap-1.5 text-[10px]">
+          {/* Bottom Left: Open / Closed status */}
+          <div className="absolute bottom-2.5 left-3 flex items-center gap-1.5 text-[11px]">
             <span
               className={cn(
-                "px-2 py-0.5 rounded-full backdrop-blur-md font-bold tracking-tight text-white shadow-xs",
-                open ? "bg-emerald-600/85" : "bg-black/60 text-slate-300"
+                "px-2.5 py-0.5 rounded-lg font-bold",
+                open
+                  ? "bg-[#2a6f4e] text-white"
+                  : "bg-[#1c1917]/80 text-[#d6d0c7]"
               )}
             >
               {open ? "Buka" : "Tutup"}
             </span>
-            {rank === 0 && (
-              <span className="bg-amber-400 text-slate-950 font-extrabold px-2 py-0.5 rounded-full shadow-xs tracking-tight">
-                ★ Top Pick
-              </span>
-            )}
+            <span className="px-2 py-0.5 rounded-lg bg-black/55 text-white font-medium tabular-nums">
+              {place.openHours.open} - {place.openHours.close}
+            </span>
           </div>
         </div>
 
-        {/* Minimalist Card Body with Apple Typographic Hierarchy */}
+        {/* Card Body */}
         <div className="p-3.5 space-y-1.5">
-          {/* Row 1: Name & Rating */}
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors leading-snug">
+            <h2 className="text-[15px] font-bold tracking-tight text-[#1c1917] dark:text-[#f5f1eb] truncate group-hover:text-[#b84a32] dark:group-hover:text-[#e06b51] transition-colors">
               {place.name}
-            </h3>
-            <div className="flex items-center gap-1 text-amber-500 shrink-0">
-              <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+            </h2>
+            <div className="flex items-center gap-1 shrink-0 text-[#c27d23] dark:text-[#e9a84c]">
+              <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">
                 star
               </span>
-              <span className="text-xs font-bold tabular-nums text-slate-900 dark:text-white">
+              <span className="text-xs font-bold tabular-nums text-[#1c1917] dark:text-[#f5f1eb]">
                 {place.rating.toFixed(1)}
               </span>
             </div>
           </div>
 
-          {/* Row 2: Subtitle (Category • Area • Distance) */}
-          <p className="text-xs text-slate-500 dark:text-slate-400 truncate tracking-tight font-normal">
-            {labelOf.category(place.category)} • {place.area} • <span className="tabular-nums font-medium text-slate-600 dark:text-slate-300">{formatDistance(distanceKm, distanceUnit)}</span>
+          <p className="text-xs text-[#5c554d] dark:text-[#a89f94] truncate">
+            {labelOf.category(place.category)} · {place.area} ·{" "}
+            <span className="tabular-nums font-semibold text-[#1c1917] dark:text-[#f5f1eb]">
+              {formatDistance(distanceKm, distanceUnit)}
+            </span>
           </p>
 
-          {/* Row 3: Price & Top Atmosphere Highlights */}
-          <div className="flex items-center justify-between pt-1 text-xs">
-            <span className="font-bold tabular-nums text-slate-800 dark:text-slate-200 tracking-tight">
+          <p className="text-[11px] font-medium text-[#2a6f4e] dark:text-[#52b788] truncate">
+            {describeBudgetFit(place, maxBudget)}
+          </p>
+
+          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#efece6] dark:border-[#2e2a24] text-xs">
+            <span className="font-bold tabular-nums text-[#1c1917] dark:text-[#f5f1eb]">
               {formatPriceRange(place.priceMin, place.priceMax)}
             </span>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 overflow-hidden">
               {tags.map((a) => (
                 <span
                   key={a}
-                  className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 tracking-tight"
+                  className="px-2 py-0.5 rounded-lg bg-[#efece6] dark:bg-[#24211d] text-[10px] font-semibold text-[#5c554d] dark:text-[#a89f94] truncate"
                 >
                   {labelOf.atmosphere(a)}
                 </span>
@@ -135,27 +143,24 @@ export function PlaceCard({ match, rank }: { match: MatchResult; rank: number })
         </div>
       </Link>
 
-      {/* Floating Favorite Button Top Right */}
-      <motion.button
-        whileHover={{ scale: 1.1 }}
-        whileTap={{ scale: 0.75 }}
+      {/* 44x44px Favorite Button */}
+      <button
+        type="button"
         onClick={onFav}
-        className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-md border border-white/20 flex items-center justify-center text-white shadow-sm transition-colors cursor-pointer"
-        aria-label={isFav ? "Hapus dari Favorit" : "Simpan ke Favorit"}
+        className="absolute top-2 right-2 z-20 flex h-11 w-11 items-center justify-center rounded-xl bg-black/45 hover:bg-black/65 text-white border border-white/15 transition-colors tactile-pop"
+        aria-label={isFav ? `Hapus ${place.name} dari Favorit` : `Simpan ${place.name} ke Favorit`}
       >
-        <motion.span
-          animate={{ scale: isFav ? [1, 1.35, 1] : 1 }}
-          transition={{ duration: 0.3, ease: "easeOut" }}
+        <span
           className={cn(
-            "material-symbols-outlined text-[17px] transition-colors",
-            isFav ? "text-rose-400" : "text-white"
+            "material-symbols-outlined text-[19px] transition-colors",
+            isFav ? "text-[#e06b51]" : "text-white"
           )}
           style={isFav ? { fontVariationSettings: "'FILL' 1" } : undefined}
           aria-hidden="true"
         >
           favorite
-        </motion.span>
-      </motion.button>
+        </span>
+      </button>
     </motion.article>
   );
 }

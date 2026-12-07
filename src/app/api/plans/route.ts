@@ -31,12 +31,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const rawGuests = Number(body.guests ?? 2);
+    const guests = Number.isFinite(rawGuests) ? Math.max(1, Math.min(20, Math.round(rawGuests))) : 2;
+    const status =
+      body.status === "completed" || body.status === "cancelled" ? body.status : "scheduled";
+
     const newPlan = PlanRepository.createPlan(
       {
         id: body.id || `plan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         placeId: body.placeId,
         date: body.date,
         time: body.time,
+        guests,
+        status,
         notes: body.notes || "",
         createdAt: new Date().toISOString(),
       },

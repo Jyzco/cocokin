@@ -1,28 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { DM_Sans, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
 
-// Apple-inspired primary UI typeface
-const inter = Inter({
-  variable: "--font-inter",
+const dmSans = DM_Sans({
+  variable: "--font-dm-sans",
   subsets: ["latin"],
   display: "swap",
-  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  weight: ["400", "500", "600", "700"],
 });
 
-// Stitch companion typeface
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: ["500", "600", "700", "800"],
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "CocokIn — Temukan tempat cocok hari ini",
+  title: "CocokIn | Temukan tempat cocok hari ini",
   description:
-    "CocokIn merekomendasikan cafe, tempat nongkrong, makan, dan wisata yang paling cocok dengan preferensimu.",
+    "CocokIn merekomendasikan cafe, working space, tempat nongkrong, makan, dan wisata yang sesuai budget, jarak, dan suasana.",
   applicationName: "CocokIn",
   appleWebApp: { capable: true, title: "CocokIn", statusBarStyle: "default" },
 };
@@ -30,9 +28,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#003ec5",
+  themeColor: "#B84A32",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -64,7 +61,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           rel="stylesheet"
         />
       </head>
-      <body className={`${inter.variable} ${jakarta.variable} font-sans antialiased`}>
+      <body className={`${dmSans.variable} ${jakarta.variable} font-sans antialiased`}>
         <AppShell>{children}</AppShell>
       </body>
     </html>

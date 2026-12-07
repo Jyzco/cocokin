@@ -71,19 +71,7 @@ const PHOTO_PRESETS = [
 ];
 
 const VIDEO_PRESETS = [
-  { label: "Tanpa Video", url: "" },
-  {
-    label: "Cafe & Coffee",
-    url: "https://assets.mixkit.co/videos/preview/mixkit-coffee-cup-on-a-table-in-a-cafe-43187-large.mp4",
-  },
-  {
-    label: "Hangout Crowd",
-    url: "https://assets.mixkit.co/videos/preview/mixkit-people-in-a-busy-coffee-shop-43186-large.mp4",
-  },
-  {
-    label: "Cocktail Lounge",
-    url: "https://assets.mixkit.co/videos/preview/mixkit-cocktails-being-served-at-a-bar-43183-large.mp4",
-  },
+  { label: "Slideshow Foto Suasana", url: "" },
 ];
 
 export function NewPlaceSheet({ open, onClose, editingPlace }: NewPlaceSheetProps) {
@@ -122,7 +110,7 @@ export function NewPlaceSheet({ open, onClose, editingPlace }: NewPlaceSheetProp
   const crowdLevel: CrowdLevel = editingPlace?.crowdLevel ?? "low";
 
   const [imageUrl, setImageUrl] = useState(editingPlace?.images[0] ?? PHOTO_PRESETS[0].url);
-  const [videoUrl, setVideoUrl] = useState(editingPlace?.videoUrl ?? VIDEO_PRESETS[1].url);
+  const [videoUrl, setVideoUrl] = useState(editingPlace?.videoUrl ?? (VIDEO_PRESETS[0]?.url || ""));
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>(
     editingPlace?.menu ?? [
@@ -445,13 +433,13 @@ export function NewPlaceSheet({ open, onClose, editingPlace }: NewPlaceSheetProp
         <section>
           <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Suasana Tempat</label>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {ATMOSPHERES.map(({ value, label, emoji }) => (
+            {ATMOSPHERES.map(({ value, label, icon }) => (
               <Chip
                 key={value}
                 size="sm"
                 selected={atmospheres.includes(value)}
                 onClick={() => toggleAtmosphere(value)}
-                icon={<span className="text-xs">{emoji}</span>}
+                icon={<span className="material-symbols-outlined text-[14px]">{icon}</span>}
               >
                 {label}
               </Chip>

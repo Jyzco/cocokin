@@ -8,13 +8,14 @@ import { Toaster } from "@/components/ui/Toaster";
 import { cn } from "@/lib/utils";
 
 /**
- * Mobile-first app frame with Stitch UI specs (412-430px canvas, smooth backdrop).
+ * Mobile-first editorial app frame (430px centered column on warm stone backdrop; full width on reports print view).
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const hasHydrated = useAppStore((s) => s.hasHydrated);
   const theme = useAppStore((s) => s.settings?.theme);
-  const hideNav = pathname.startsWith("/place/");
+  const isReportPage = pathname.startsWith("/reports");
+  const hideNav = pathname.startsWith("/place/") || isReportPage;
 
   useEffect(() => {
     void useAppStore.persist.rehydrate();
@@ -29,18 +30,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   return (
-    <div className="relative flex min-h-dvh justify-center bg-[#f4f5f8] dark:bg-[#050608] text-slate-900 dark:text-white antialiased selection:bg-blue-600 selection:text-white overflow-x-hidden transition-colors duration-300">
-      {/* Ambient background glow for desktop showcase viewports */}
+    <div className="relative flex min-h-dvh justify-center bg-[#eae4da] dark:bg-[#0a0908] text-[#1c1917] dark:text-[#f5f1eb] antialiased selection:bg-[#b84a32] selection:text-white overflow-x-hidden transition-colors duration-200">
       <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 hidden md:block overflow-hidden"
+        className={cn(
+          "print-full relative flex min-h-dvh w-full flex-col bg-[#f7f4ef] dark:bg-[#11100e] border-x border-[#e4ded4] dark:border-[#2e2a24] shadow-sm overflow-x-hidden transition-colors duration-200",
+          isReportPage ? "max-w-[920px]" : "max-w-[430px]"
+        )}
       >
-        <div className="absolute top-1/4 left-1/2 -translate-x-[420px] w-96 h-96 rounded-full bg-blue-500/10 dark:bg-blue-600/10 blur-3xl animate-pulse" />
-        <div className="absolute bottom-1/3 left-1/2 translate-x-[120px] w-96 h-96 rounded-full bg-indigo-500/10 dark:bg-indigo-600/10 blur-3xl animate-pulse" />
-      </div>
-
-      <div className="relative flex min-h-dvh w-full max-w-[430px] flex-col bg-[#fafafa] dark:bg-[#07090e] shadow-[0_12px_45px_-10px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_50px_-10px_rgba(0,0,0,0.8)] border-x border-slate-200/60 dark:border-white/5 overflow-x-hidden transition-colors duration-200">
-        <main className={cn(!hideNav && "pb-24")}>{hasHydrated ? children : <Splash />}</main>
+        <main className={cn("flex-1", !hideNav && "pb-24")}>
+          {hasHydrated ? children : <Splash />}
+        </main>
         {!hideNav && <BottomNav />}
         <Toaster />
       </div>
@@ -50,12 +49,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
 function Splash() {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#fafafa] dark:bg-[#07090e]">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/icon.svg" alt="" className="h-16 w-16 animate-pulse rounded-2xl shadow-lg shadow-blue-600/20" />
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#f7f4ef] dark:bg-[#11100e]">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#b84a32] text-white font-extrabold text-xl tracking-tight">
+        C
+      </div>
       <div className="text-center">
-        <h2 className="text-base font-extrabold text-blue-600 dark:text-blue-400 tracking-tight">CocokIn</h2>
-        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">Mencari tempat paling cocok…</p>
+        <p className="text-base font-extrabold text-[#1c1917] dark:text-[#f5f1eb] tracking-tight">
+          Cocok<span className="text-[#b84a32] dark:text-[#e06b51]">In</span>
+        </p>
+        <p className="text-xs font-medium text-[#5c554d] dark:text-[#a89f94] mt-0.5">
+          Memuat preferensi dan daftar tempat...
+        </p>
       </div>
     </div>
   );

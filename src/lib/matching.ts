@@ -87,7 +87,7 @@ export function evaluatePlace(
       detail:
         value === 1
           ? `Sesuai: ${labelOf.category(place.category)}`
-          : `${labelOf.category(place.category)} — mirip ${labelOf.category(pref.category)}`,
+          : `${labelOf.category(place.category)} (mirip ${labelOf.category(pref.category)})`,
     });
   }
 

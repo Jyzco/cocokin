@@ -145,7 +145,7 @@ interface AppState {
 
   // Favorites & plans
   toggleFavorite: (placeId: string) => boolean;
-  addPlan: (plan: Omit<VisitPlan, "id" | "createdAt">) => string;
+  addPlan: (plan: Omit<VisitPlan, "id" | "createdAt" | "guests" | "status"> & { guests?: number; status?: VisitPlan["status"] }) => string;
   updatePlan: (id: string, patch: Partial<Omit<VisitPlan, "id" | "placeId">>) => void;
   removePlan: (id: string) => void;
 
@@ -375,7 +375,10 @@ export const useAppStore = create<AppState>()(
       addPlan: (plan) => {
         const prev = get().plans;
         const id = uid("plan");
-        const newPlan = { ...plan, id, createdAt: now() };
+        const rawGuests = Number(plan.guests ?? 2);
+        const guests = Number.isFinite(rawGuests) ? Math.max(1, Math.min(20, Math.round(rawGuests))) : 2;
+        const status = plan.status ?? "scheduled";
+        const newPlan: VisitPlan = { ...plan, guests, status, id, createdAt: now() };
         set({ plans: [...prev, newPlan] });
 
         apiClient.createPlan(newPlan).catch((err) => {

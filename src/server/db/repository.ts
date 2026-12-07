@@ -14,6 +14,7 @@ import type {
   Review,
   VerificationStatus,
   VisitPlan,
+  VisitPlanStatus,
 } from "@/lib/types";
 import { SEED_PLACES } from "@/lib/mock-data";
 import { budgetLevelFromPrice } from "@/lib/utils";
@@ -530,13 +531,15 @@ export class PlanRepository {
     const db = getDatabase();
     const rows = db
       .prepare(
-        "SELECT id, place_id, visit_date, visit_time, notes, created_at FROM visit_plans WHERE user_id = ? ORDER BY visit_date ASC, visit_time ASC"
+        "SELECT id, place_id, visit_date, visit_time, number_of_people, status, notes, created_at FROM visit_plans WHERE user_id = ? ORDER BY visit_date ASC, visit_time ASC"
       )
       .all(userId) as {
       id: string;
       place_id: string;
       visit_date: string;
       visit_time: string;
+      number_of_people: number | null;
+      status: string | null;
       notes: string | null;
       created_at: string;
     }[];
@@ -546,6 +549,11 @@ export class PlanRepository {
       placeId: r.place_id,
       date: r.visit_date,
       time: r.visit_time,
+      guests: typeof r.number_of_people === "number" && r.number_of_people > 0 ? r.number_of_people : 2,
+      status:
+        r.status === "completed" || r.status === "cancelled"
+          ? (r.status as VisitPlanStatus)
+          : "scheduled",
       notes: r.notes || "",
       createdAt: r.created_at,
     }));
@@ -554,17 +562,19 @@ export class PlanRepository {
   static createPlan(plan: VisitPlan, userId = "default_user"): VisitPlan {
     PlaceRepository.ensureSeeded();
     const db = getDatabase();
+    const guests = Math.max(1, Math.min(20, Math.round(plan.guests ?? 2)));
+    const status: VisitPlanStatus = plan.status ?? "scheduled";
     db.prepare(`
-      INSERT INTO visit_plans (id, user_id, place_id, visit_date, visit_time, notes, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(plan.id, userId, plan.placeId, plan.date, plan.time, plan.notes, plan.createdAt);
-    return plan;
+      INSERT INTO visit_plans (id, user_id, place_id, visit_date, visit_time, number_of_people, status, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(plan.id, userId, plan.placeId, plan.date, plan.time, guests, status, plan.notes, plan.createdAt);
+    return { ...plan, guests, status };
   }
 
   static updatePlan(id: string, patch: Partial<VisitPlan>): boolean {
     const db = getDatabase();
     const sets: string[] = [];
-    const params: string[] = [];
+    const params: Array<string | number> = [];
 
     if (patch.date !== undefined) {
       sets.push("visit_date = ?");
@@ -573,6 +583,14 @@ export class PlanRepository {
     if (patch.time !== undefined) {
       sets.push("visit_time = ?");
       params.push(patch.time);
+    }
+    if (patch.guests !== undefined) {
+      sets.push("number_of_people = ?");
+      params.push(Math.max(1, Math.min(20, Math.round(patch.guests))));
+    }
+    if (patch.status !== undefined) {
+      sets.push("status = ?");
+      params.push(patch.status);
     }
     if (patch.notes !== undefined) {
       sets.push("notes = ?");

@@ -71,7 +71,6 @@ export const SEED_PLACES: Place[] = [
     reviewCount: 1284,
     openHours: { open: "07:00", close: "22:00" },
     images: [IMG.cafe1, IMG.latte, IMG.cafe6],
-    videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-coffee-cup-on-a-table-in-a-cafe-43187-large.mp4",
     menu: [
       { name: "Es Kopi Susu Gula Aren", price: 25_000, group: "Kopi" },
       { name: "Americano", price: 28_000, group: "Kopi" },
@@ -104,7 +103,6 @@ export const SEED_PLACES: Place[] = [
     reviewCount: 892,
     openHours: { open: "08:00", close: "23:00" },
     images: [IMG.cafe2, IMG.cowork, IMG.cafe7],
-    videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-people-in-a-busy-coffee-shop-43186-large.mp4",
     menu: [
       { name: "Flat White", price: 38_000, group: "Kopi" },
       { name: "Kopi Pandan Latte", price: 42_000, group: "Kopi" },
@@ -167,7 +165,6 @@ export const SEED_PLACES: Place[] = [
     reviewCount: 18240,
     openHours: { open: "10:00", close: "24:00" },
     images: [IMG.concert, IMG.friends, IMG.bar],
-    videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-cocktails-being-served-at-a-bar-43183-large.mp4",
     menu: [
       { name: "Es Kopi Susu", price: 22_000, group: "Minuman" },
       { name: "Craft Soda", price: 35_000, group: "Minuman" },

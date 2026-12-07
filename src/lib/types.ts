@@ -107,6 +107,8 @@ export interface UserPreference {
   facilities: Facility[];
 }
 
+export type VisitPlanStatus = "scheduled" | "completed" | "cancelled";
+
 export interface VisitPlan {
   id: string;
   placeId: string;
@@ -114,8 +116,25 @@ export interface VisitPlan {
   date: string;
   /** "HH:mm" */
   time: string;
+  guests: number;
+  status?: VisitPlanStatus;
   notes: string;
   createdAt: string;
+}
+
+export interface WeatherInfo {
+  temperatureC: number;
+  weatherCode: number;
+  label: string;
+  icon: string;
+  fetchedAt: string;
+}
+
+export interface CrowdSlotForecast {
+  time: string;
+  label: "Lengang" | "Kondusif" | "Ramai";
+  level: CrowdLevel;
+  occupancyPct: number;
 }
 
 export type UserRole = "owner" | "admin";

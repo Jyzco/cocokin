@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useEffect } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { FilterSheet } from "@/components/explore/FilterSheet";
 import { PlaceCard } from "@/components/explore/PlaceCard";
 import { EmptyState } from "@/components/explore/EmptyState";
@@ -12,14 +12,16 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import {
   DEFAULT_PREFERENCE,
   FILTER_PRESETS,
+  labelOf,
 } from "@/lib/constants";
 import { countActiveFilters, rankPlaces, suggestRelaxations } from "@/lib/matching";
 import type { SortOption } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { useWeather } from "@/lib/use-weather";
+import { cn, formatRupiahShort } from "@/lib/utils";
 import { useAppStore, useToast } from "@/store/app-store";
 
 const SORT_LABEL: Record<SortOption, string> = {
-  match: "Paling cocok",
+  match: "Kecocokan tertinggi",
   distance: "Terdekat",
   price: "Termurah",
   rating: "Rating tertinggi",
@@ -40,6 +42,8 @@ export default function ExplorePage() {
   const crowdAlerts = useAppStore((s) => s.settings?.notifications?.crowdAlerts ?? true);
   const toast = useToast((s) => s.show);
 
+  const { weather } = useWeather(userLocation.lat, userLocation.lng);
+
   const quietFavorite = useMemo(
     () =>
       crowdAlerts
@@ -54,7 +58,6 @@ export default function ExplorePage() {
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
 
-  // Debounced query for high-performance ranking
   const [debouncedQuery, setDebouncedQuery] = useState(query);
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -88,40 +91,60 @@ export default function ExplorePage() {
     } else {
       setPreferences(preset.preference);
       setActivePresetId(preset.id);
-      toast(`Preset aktif: ${preset.title} ${preset.emoji}`, "success");
+      toast(`Preset aktif: ${preset.title}`, "success");
     }
   };
 
-  return (
-    <div className="flex flex-col min-h-screen bg-[#fafafa] dark:bg-[#07090e] text-slate-900 dark:text-white pb-24 transition-colors duration-200">
-      {/* ------------------------------ Minimalist Sticky Header ------------------------------ */}
-      <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#07090e]/95 backdrop-blur-md px-4 pt-3.5 pb-3 border-b border-slate-200/60 dark:border-white/5 shadow-2xs transition-colors duration-200">
-        {/* Top Bar: Brand + Location + Actions */}
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight select-none">
-              Cocok<span className="text-blue-600 dark:text-blue-500">In</span>
-            </span>
+  const prefSummaryParts = [
+    `Maks ${formatRupiahShort(prefs.maxBudget)}`,
+    `Radius ${prefs.maxDistanceKm} km`,
+    prefs.activity ? labelOf.activity(prefs.activity) : null,
+    prefs.atmospheres[0] ? labelOf.atmosphere(prefs.atmospheres[0]) : null,
+  ].filter(Boolean);
 
-            <motion.button
-              whileTap={{ scale: 0.94 }}
+  return (
+    <div className="flex flex-col min-h-screen bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb] transition-colors duration-200">
+      {/* ------------------------------ Sticky Editorial Header ------------------------------ */}
+      <header className="sticky top-0 z-40 bg-[#f7f4ef]/95 dark:bg-[#11100e]/95 backdrop-blur-md px-4 pt-3 pb-3 border-b border-[#e4ded4] dark:border-[#2e2a24]">
+        <div className="flex items-center justify-between gap-1.5 mb-2.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h1 className="text-lg font-extrabold text-[#1c1917] dark:text-[#f5f1eb] tracking-tight select-none shrink-0">
+              Cocok<span className="text-[#b84a32] dark:text-[#e06b51]">In</span>
+            </h1>
+
+            <button
               onClick={() => setLocationOpen(true)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200/70 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-300 text-xs font-semibold tracking-tight transition-colors cursor-pointer"
+              className="flex items-center gap-1 min-h-[44px] px-2.5 py-1.5 rounded-xl bg-[#efece6] hover:bg-[#e4ded4] dark:bg-[#24211d] dark:hover:bg-[#2e2a24] text-[#1c1917] dark:text-[#f5f1eb] text-xs font-semibold transition-colors min-w-0"
               type="button"
+              aria-label="Ubah lokasi pencarian"
             >
-              <span className="material-symbols-outlined text-[14px] text-blue-600 dark:text-blue-400">near_me</span>
-              <span className="max-w-[110px] truncate">{userLocation.label.split(",")[0]}</span>
-              <span className="material-symbols-outlined text-[13px] text-slate-400">expand_more</span>
-            </motion.button>
+              <span className="material-symbols-outlined text-[14px] text-[#b84a32] dark:text-[#e06b51] shrink-0" aria-hidden="true">
+                near_me
+              </span>
+              <span className="truncate">{userLocation.label.split(",")[0]}</span>
+            </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {weather && (
+              <span
+                title={`Cuaca sekitar ${userLocation.label.split(",")[0]}: ${weather.temperatureC} C ${weather.label}`}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#e4ded4] dark:border-[#2e2a24] bg-white dark:bg-[#1a1815] px-2 py-1.5 text-[11px] font-semibold text-[#5c554d] dark:text-[#a89f94] tabular-nums shrink-0"
+              >
+                <span className="material-symbols-outlined text-[14px] text-[#c27d23] dark:text-[#e9a84c]" aria-hidden="true">
+                  {weather.icon}
+                </span>
+                <span>{weather.temperatureC}°C</span>
+              </span>
+            )}
+
             <ThemeToggle variant="icon" />
 
             <Link
               href="/profile"
               title="Akun & Pengaturan"
-              className="relative w-8 h-8 rounded-full overflow-hidden ring-1 ring-slate-200 dark:ring-white/15 hover:ring-blue-500 transition-all shadow-2xs shrink-0 active:scale-90"
+              aria-label="Buka Profil dan Pengaturan"
+              className="relative w-11 h-11 rounded-xl overflow-hidden border border-[#e4ded4] dark:border-[#2e2a24] hover:border-[#b84a32] transition-colors shrink-0"
             >
               <SmartImage
                 src={profile.avatarUrl}
@@ -132,179 +155,188 @@ export default function ExplorePage() {
           </div>
         </div>
 
-        {/* Sleek Search Bar & Filter Button */}
+        {/* Search Input + Filter Button */}
         <div className="flex items-center gap-2">
-          <div className="relative flex-1 flex items-center bg-slate-100 dark:bg-white/10 rounded-2xl h-11 px-3.5 transition-all focus-within:ring-2 focus-within:ring-blue-600/30 focus-within:bg-white dark:focus-within:bg-[#13151f] border border-transparent focus-within:border-blue-500/40">
-            <span className="material-symbols-outlined text-slate-400 text-[19px] mr-2">search</span>
+          <div className="relative flex-1 flex items-center bg-white dark:bg-[#1a1815] rounded-xl min-h-[44px] px-3.5 border border-[#e4ded4] dark:border-[#2e2a24] focus-within:border-[#b84a32] dark:focus-within:border-[#e06b51]">
+            <span className="material-symbols-outlined text-[#5c554d] dark:text-[#a89f94] text-[19px] mr-2" aria-hidden="true">
+              search
+            </span>
             <input
               value={query}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari kafe, suasana, atau coworking..."
+              placeholder="Cari tempat, suasana, area kampus..."
+              aria-label="Cari tempat, suasana, atau area"
               type="text"
-              className="w-full bg-transparent border-none p-0 text-xs font-medium tracking-tight text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+              className="w-full bg-transparent border-none p-0 text-xs font-medium text-[#1c1917] dark:text-[#f5f1eb] placeholder:text-[#5c554d]/70 dark:placeholder:text-[#a89f94]/70 focus:outline-none"
             />
-            <AnimatePresence>
-              {query && (
-                <motion.button
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.8 }}
-                  whileTap={{ scale: 0.85 }}
-                  onClick={() => setSearchQuery("")}
-                  className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
-                  aria-label="Hapus pencarian"
-                >
-                  <span className="material-symbols-outlined text-sm">close</span>
-                </motion.button>
-              )}
-            </AnimatePresence>
+            {query && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#5c554d] hover:text-[#1c1917] dark:text-[#a89f94] dark:hover:text-white"
+                aria-label="Hapus kata kunci pencarian"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
+              </button>
+            )}
           </div>
 
-          <motion.button
-            whileTap={{ scale: 0.92 }}
+          <button
             onClick={openFilter}
             className={cn(
-              "relative w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 transition-all cursor-pointer",
+              "relative min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center shrink-0 transition-colors tactile-pop",
               activeCount > 0
-                ? "bg-blue-600 text-white shadow-sm shadow-blue-600/30"
-                : "bg-slate-100 hover:bg-slate-200/70 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-300"
+                ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e]"
+                : "bg-white hover:bg-[#efece6] dark:bg-[#1a1815] dark:hover:bg-[#24211d] text-[#1c1917] dark:text-[#f5f1eb] border border-[#e4ded4] dark:border-[#2e2a24]"
             )}
             type="button"
-            aria-label="Filter"
+            aria-label="Buka Filter Preferensi"
           >
-            <span className="material-symbols-outlined text-[19px]">tune</span>
-            <AnimatePresence>
-              {activeCount > 0 && (
-                <motion.span
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  exit={{ scale: 0 }}
-                  transition={{ type: "spring", stiffness: 500, damping: 25 }}
-                  className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-900 dark:bg-white px-1 text-[10px] font-black tabular-nums text-white dark:text-slate-900 ring-2 ring-white dark:ring-black"
-                >
-                  {activeCount}
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </motion.button>
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">tune</span>
+            {activeCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#1c1917] dark:bg-[#f5f1eb] px-1 text-[10px] font-bold tabular-nums text-white dark:text-[#11100e]">
+                {activeCount}
+              </span>
+            )}
+          </button>
         </div>
 
-        {/* Clean Mood / Category Filter Strip with Spring Chips */}
+        {/* Quick Preset Chips (Zero Emojis) */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2.5">
-          <motion.button
-            whileTap={{ scale: 0.93 }}
-            whileHover={{ scale: 1.02 }}
+          <button
+            type="button"
             onClick={() => {
               resetPreferences();
               setActivePresetId(null);
               setSearchQuery("");
             }}
             className={cn(
-              "px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-all cursor-pointer tracking-tight",
+              "min-h-[38px] px-3.5 rounded-xl text-xs font-semibold shrink-0 transition-colors tactile-pop",
               !activePresetId && !query
-                ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold shadow-2xs"
-                : "bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                ? "bg-[#1c1917] dark:bg-[#f5f1eb] text-white dark:text-[#11100e] font-bold"
+                : "bg-[#efece6] dark:bg-[#24211d] text-[#5c554d] dark:text-[#a89f94] hover:text-[#1c1917] dark:hover:text-[#f5f1eb]"
             )}
           >
             Semua
-          </motion.button>
+          </button>
 
           {FILTER_PRESETS.map((p) => {
             const isActive = activePresetId === p.id;
             return (
-              <motion.button
+              <button
                 key={p.id}
-                whileTap={{ scale: 0.93 }}
-                whileHover={{ scale: 1.02 }}
+                type="button"
                 onClick={() => handleApplyPreset(p)}
                 className={cn(
-                  "px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer tracking-tight",
+                  "min-h-[38px] px-3 rounded-xl text-xs font-semibold shrink-0 transition-colors flex items-center gap-1.5 tactile-pop",
                   isActive
-                    ? "bg-blue-600 text-white font-bold shadow-sm shadow-blue-600/30"
-                    : "bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                    ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e] font-bold"
+                    : "bg-[#efece6] dark:bg-[#24211d] text-[#5c554d] dark:text-[#a89f94] hover:text-[#1c1917] dark:hover:text-[#f5f1eb]"
                 )}
               >
-                <span>{p.emoji}</span>
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">{p.icon}</span>
                 <span>{p.title}</span>
-              </motion.button>
+              </button>
             );
           })}
         </div>
       </header>
 
       {/* ------------------------------ Feed Content ------------------------------ */}
-      <main className="px-4 mt-4 space-y-3.5 flex-1">
+      <div className="px-4 mt-3.5 space-y-3.5 flex-1">
+        {/* PDF Page 20 Screen 1: Preferensi Pencarianmu Aktif Summary Card */}
+        <section
+          aria-label="Ringkasan Preferensi Pencarian"
+          className="rounded-2xl border border-[#e4ded4] dark:border-[#2e2a24] bg-white dark:bg-[#1a1815] p-3.5 flex items-center justify-between gap-3"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb]">
+                Preferensi Pencarianmu
+              </span>
+              <span className="rounded-md bg-[#fdf4f1] dark:bg-[#2b1a16] px-2 py-0.5 text-[10px] font-bold text-[#b84a32] dark:text-[#e06b51]">
+                {activeCount > 0 ? `${activeCount} Filter Aktif` : "Standar"}
+              </span>
+            </div>
+            <p className="text-[11px] text-[#5c554d] dark:text-[#a89f94] mt-0.5 truncate tabular-nums">
+              {prefSummaryParts.join(" · ")}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={openFilter}
+            className="min-h-[40px] shrink-0 rounded-xl bg-[#efece6] hover:bg-[#e4ded4] dark:bg-[#24211d] dark:hover:bg-[#2e2a24] px-3 text-xs font-bold text-[#b84a32] dark:text-[#e06b51] inline-flex items-center gap-1 transition-colors"
+          >
+            <span>Sesuaikan</span>
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">chevron_right</span>
+          </button>
+        </section>
+
         {quietFavorite && (
           <Link
             href={`/place/${quietFavorite.id}`}
-            className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200/70 dark:border-emerald-800/50 bg-emerald-50/80 dark:bg-emerald-950/30 px-3.5 py-2.5 text-xs transition-colors hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50"
+            className="flex min-h-[44px] items-center justify-between gap-2 rounded-2xl border border-[#2a6f4e]/30 dark:border-[#52b788]/30 bg-[#e6f4ec] dark:bg-[#143324] px-3.5 py-2.5 text-xs transition-colors hover:opacity-95"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span className="text-emerald-900 dark:text-emerald-200 truncate">
-                Favoritmu <strong>{quietFavorite.name}</strong> sedang sepi sekarang
+              <span className="w-2 h-2 rounded-full bg-[#2a6f4e] dark:bg-[#52b788] shrink-0" />
+              <span className="text-[#1c1917] dark:text-[#f5f1eb] truncate">
+                Favoritmu <strong>{quietFavorite.name}</strong> sedang lengang sekarang
               </span>
             </div>
-            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0">Lihat →</span>
+            <span className="text-[11px] font-bold text-[#2a6f4e] dark:text-[#52b788] shrink-0">Buka</span>
           </Link>
         )}
 
         {/* Results Count & Sort Dropdown */}
         <div className="flex items-center justify-between">
-          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 tracking-tight">
-            <span className="tabular-nums font-bold text-slate-800 dark:text-slate-200">{results.length}</span> tempat di sekitarmu
+          <p className="text-xs font-medium text-[#5c554d] dark:text-[#a89f94]">
+            Rekomendasi (<span className="tabular-nums font-bold text-[#1c1917] dark:text-[#f5f1eb]">{results.length}</span> tempat)
           </p>
 
           <div className="relative">
-            <motion.button
-              whileTap={{ scale: 0.94 }}
+            <button
               onClick={() => setSortDropdownOpen((v) => !v)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200/70 dark:bg-white/10 dark:hover:bg-white/15 text-xs font-semibold tracking-tight text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+              className="flex min-h-[40px] items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-[#efece6] dark:bg-[#1a1815] dark:hover:bg-[#24211d] border border-[#e4ded4] dark:border-[#2e2a24] text-xs font-semibold text-[#1c1917] dark:text-[#f5f1eb] transition-colors"
               type="button"
+              aria-expanded={sortDropdownOpen}
             >
               <span>{SORT_LABEL[sort]}</span>
-              <span className="material-symbols-outlined text-[14px]">expand_more</span>
-            </motion.button>
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">expand_more</span>
+            </button>
 
-            <AnimatePresence>
-              {sortDropdownOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-20"
-                    onClick={() => setSortDropdownOpen(false)}
-                    aria-hidden="true"
-                  />
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.94, y: -6 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.94, y: -6 }}
-                    transition={{ type: "spring", stiffness: 450, damping: 30 }}
-                    className="absolute right-0 mt-1.5 w-44 rounded-2xl bg-white dark:bg-[#161722] p-1.5 shadow-xl border border-slate-200 dark:border-white/10 z-30 space-y-0.5"
-                  >
-                    {(Object.keys(SORT_LABEL) as SortOption[]).map((opt) => (
-                      <button
-                        key={opt}
-                        onClick={() => {
-                          setSort(opt);
-                          setSortDropdownOpen(false);
-                        }}
-                        className={cn(
-                          "w-full text-left px-3 py-2 rounded-xl text-xs font-semibold tracking-tight flex items-center justify-between transition-colors cursor-pointer",
-                          sort === opt
-                            ? "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 font-bold"
-                            : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5"
-                        )}
-                      >
-                        <span>{SORT_LABEL[opt]}</span>
-                        {sort === opt && (
-                          <span className="material-symbols-outlined text-sm text-blue-600 dark:text-blue-400">check</span>
-                        )}
-                      </button>
-                    ))}
-                  </motion.div>
-                </>
-              )}
-            </AnimatePresence>
+            {sortDropdownOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-20"
+                  onClick={() => setSortDropdownOpen(false)}
+                  aria-hidden="true"
+                />
+                <div className="absolute right-0 mt-1.5 w-48 rounded-2xl bg-white dark:bg-[#1a1815] p-1.5 shadow-lg border border-[#e4ded4] dark:border-[#2e2a24] z-30 space-y-0.5">
+                  {(Object.keys(SORT_LABEL) as SortOption[]).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        setSort(opt);
+                        setSortDropdownOpen(false);
+                      }}
+                      className={cn(
+                        "w-full min-h-[40px] text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-colors",
+                        sort === opt
+                          ? "bg-[#fdf4f1] dark:bg-[#2b1a16] text-[#b84a32] dark:text-[#e06b51] font-bold"
+                          : "text-[#5c554d] dark:text-[#a89f94] hover:bg-[#efece6] dark:hover:bg-[#24211d]"
+                      )}
+                    >
+                      <span>{SORT_LABEL[opt]}</span>
+                      {sort === opt && (
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -312,7 +344,12 @@ export default function ExplorePage() {
         <AnimatePresence mode="popLayout">
           {results.length > 0 ? (
             results.map((match, idx) => (
-              <PlaceCard key={match.place.id} match={match} rank={idx} />
+              <PlaceCard
+                key={match.place.id}
+                match={match}
+                rank={idx}
+                maxBudget={prefs.maxBudget}
+              />
             ))
           ) : (
             <EmptyState
@@ -327,7 +364,7 @@ export default function ExplorePage() {
             />
           )}
         </AnimatePresence>
-      </main>
+      </div>
 
       {/* ------------------------------ Modals ------------------------------ */}
       <FilterSheet key={filterKey} open={filterOpen} onOpenChange={setFilterOpen} />

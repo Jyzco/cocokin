@@ -49,6 +49,18 @@ export function getDatabase(): DatabaseSync {
 
   db.exec(SCHEMA_SQL);
 
+  // Idempotent column migration for existing SQLite files created before guests/status support
+  const planColumns = db.prepare("PRAGMA table_info(visit_plans)").all() as { name: string }[];
+  const columnNames = new Set(planColumns.map((c) => c.name));
+  if (!columnNames.has("number_of_people")) {
+    db.exec("ALTER TABLE visit_plans ADD COLUMN number_of_people INTEGER NOT NULL DEFAULT 2;");
+  }
+  if (!columnNames.has("status")) {
+    db.exec("ALTER TABLE visit_plans ADD COLUMN status TEXT NOT NULL DEFAULT 'scheduled';");
+  }
+  // Remove deprecated external video URLs blocked by CORP/ORB
+  db.exec("UPDATE places SET video_url = NULL WHERE video_url LIKE '%assets.mixkit.co%';");
+
   activeDbPath = dbPath;
   dbInstance = db;
   return db;

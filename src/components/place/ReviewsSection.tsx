@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
 import { SmartImage } from "@/components/ui/SmartImage";
 import { apiClient } from "@/lib/api-client";
 import { ACTIVITIES } from "@/lib/constants";
@@ -62,7 +61,7 @@ export function ReviewsSection({ place }: ReviewsSectionProps) {
       applyUpdatedPlace(res.place);
       setComment("");
       setRating(5);
-      toast("Ulasanmu berhasil diterbitkan!", "success");
+      toast("Ulasanmu berhasil diterbitkan", "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Gagal mengirim ulasan", "error");
     } finally {
@@ -84,46 +83,52 @@ export function ReviewsSection({ place }: ReviewsSectionProps) {
   return (
     <section
       aria-label="Ulasan Pengunjung"
-      className="bg-[#f2f3ff] dark:bg-[#0c0d12] rounded-2xl p-4 border border-[#c3c5d8]/30 dark:border-slate-800 space-y-4 shadow-xs"
+      className="bg-white dark:bg-[#1a1815] rounded-2xl p-4 border border-[#e4ded4] dark:border-[#2e2a24] space-y-4"
     >
-      <div className="flex items-center justify-between border-b border-[#c3c5d8]/30 dark:border-slate-800 pb-2.5">
+      <div className="flex items-center justify-between border-b border-[#efece6] dark:border-[#2e2a24] pb-2.5">
         <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-[#003ec5] dark:text-blue-400 text-[20px]">reviews</span>
+          <span className="material-symbols-outlined text-[#b84a32] dark:text-[#e06b51] text-[20px]" aria-hidden="true">
+            reviews
+          </span>
           <div>
-            <h2 className="text-sm font-bold text-[#131b2e] dark:text-white tracking-tight">Ulasan Pengunjung</h2>
-            <p className="text-[10px] text-[#747687] dark:text-slate-400">
+            <h2 className="text-sm font-bold text-[#1c1917] dark:text-[#f5f1eb]">Ulasan Pengunjung</h2>
+            <p className="text-[11px] text-[#5c554d] dark:text-[#a89f94]">
               {place.reviewCount > 0
-                ? `${place.rating.toFixed(1)} ★ dari ${place.reviewCount.toLocaleString("id-ID")} ulasan`
+                ? `${place.rating.toFixed(1)} dari ${place.reviewCount.toLocaleString("id-ID")} ulasan`
                 : "Jadilah yang pertama memberi ulasan"}
             </p>
           </div>
         </div>
-        <span className="text-[10px] font-bold text-[#003ec5] dark:text-blue-300 bg-white dark:bg-[#121319] px-2.5 py-0.5 rounded-full border border-[#c3c5d8]/40 dark:border-slate-800 tabular-nums">
+        <span className="text-[11px] font-bold text-[#b84a32] dark:text-[#e06b51] bg-[#efece6] dark:bg-[#24211d] px-2.5 py-1 rounded-lg tabular-nums">
           {reviews.length} Terbaru
         </span>
       </div>
 
-      {/* Add review form */}
-      <form onSubmit={handleSubmit} className="rounded-xl bg-white dark:bg-[#121319] p-3 border border-[#c3c5d8]/30 dark:border-slate-800 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold text-[#131b2e] dark:text-white">
+      {/* Form Tambah Ulasan */}
+      <form
+        onSubmit={handleSubmit}
+        className="rounded-xl bg-[#f7f4ef] dark:bg-[#24211d] p-3 border border-[#e4ded4] dark:border-[#2e2a24] space-y-2.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb] truncate">
             Beri Rating ({authUser ? authUser.name : profileName})
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center">
             {[1, 2, 3, 4, 5].map((star) => (
               <button
                 key={star}
                 type="button"
                 onClick={() => setRating(star)}
-                className="p-0.5 cursor-pointer transition-transform active:scale-90"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center transition-transform active:scale-90"
                 aria-label={`Beri ${star} bintang`}
               >
                 <span
                   className={cn(
                     "material-symbols-outlined text-[20px]",
-                    star <= rating ? "text-amber-400" : "text-slate-300 dark:text-slate-700"
+                    star <= rating ? "text-[#c27d23] dark:text-[#e9a84c]" : "text-[#c7bfb4] dark:text-[#443e36]"
                   )}
                   style={star <= rating ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                  aria-hidden="true"
                 >
                   star
                 </span>
@@ -139,10 +144,10 @@ export function ReviewsSection({ place }: ReviewsSectionProps) {
               type="button"
               onClick={() => setVisitType(act.label)}
               className={cn(
-                "px-2.5 py-1 rounded-full text-[10px] font-semibold shrink-0 transition-colors cursor-pointer",
+                "min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0 transition-colors",
                 visitType === act.label
-                  ? "bg-[#003ec5] dark:bg-blue-600 text-white"
-                  : "bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300"
+                  ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e]"
+                  : "bg-white dark:bg-[#1a1815] text-[#5c554d] dark:text-[#a89f94] border border-[#e4ded4] dark:border-[#2e2a24]"
               )}
             >
               {act.label}
@@ -155,25 +160,24 @@ export function ReviewsSection({ place }: ReviewsSectionProps) {
             type="text"
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="Bagikan pengalamanmu soal WiFi, suasana, atau menu..."
-            className="flex-1 bg-[#f2f3ff] dark:bg-[#0c0d12] border border-[#c3c5d8]/40 dark:border-slate-800 rounded-xl px-3 py-2 text-xs text-[#131b2e] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#003ec5]"
+            aria-label="Tulis ulasan pengalamanmu"
+            placeholder="Bagikan pengalaman soal suasana, colokan, atau menu..."
+            className="flex-1 min-h-[44px] bg-white dark:bg-[#1a1815] border border-[#e4ded4] dark:border-[#2e2a24] rounded-xl px-3 py-2 text-xs text-[#1c1917] dark:text-[#f5f1eb] placeholder:text-[#5c554d]/70 dark:placeholder:text-[#a89f94]/70 focus:outline-none focus:border-[#b84a32]"
           />
-          <motion.button
-            whileTap={{ scale: 0.94 }}
+          <button
             type="submit"
             disabled={submitting || comment.trim().length < 3}
-            className="px-3.5 py-2 rounded-xl bg-[#003ec5] dark:bg-blue-600 hover:bg-[#1d55f0] text-white text-xs font-bold disabled:opacity-40 cursor-pointer shrink-0"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#b84a32] dark:bg-[#e06b51] dark:text-[#11100e] hover:bg-[#9e3c27] text-white text-xs font-bold disabled:opacity-40 shrink-0 transition-colors"
           >
             {submitting ? "..." : "Kirim"}
-          </motion.button>
+          </button>
         </div>
       </form>
 
-      {/* Review list */}
       {loading ? (
-        <p className="text-center text-xs text-slate-400 py-2">Memuat ulasan…</p>
+        <p className="text-center text-xs text-[#5c554d] dark:text-[#a89f94] py-2">Memuat ulasan...</p>
       ) : reviews.length === 0 ? (
-        <p className="text-center text-xs text-slate-500 dark:text-slate-400 py-2">
+        <p className="text-center text-xs text-[#5c554d] dark:text-[#a89f94] py-2">
           Belum ada ulasan tertulis untuk tempat ini.
         </p>
       ) : (
@@ -183,39 +187,41 @@ export function ReviewsSection({ place }: ReviewsSectionProps) {
             return (
               <div
                 key={rev.id}
-                className="rounded-xl bg-white dark:bg-[#121319] p-3 border border-[#c3c5d8]/25 dark:border-slate-800 space-y-1.5"
+                className="rounded-xl bg-[#f7f4ef] dark:bg-[#24211d] p-3 border border-[#e4ded4] dark:border-[#2e2a24] space-y-1.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-7 h-7 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800 shrink-0">
+                    <div className="w-8 h-8 rounded-lg overflow-hidden bg-[#e4ded4] dark:bg-[#2e2a24] shrink-0">
                       <SmartImage src={rev.userAvatar} alt={rev.userName} className="w-full h-full object-cover" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#131b2e] dark:text-white truncate">{rev.userName}</p>
-                      <p className="text-[10px] text-[#747687] dark:text-slate-400">
+                      <p className="text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb] truncate">{rev.userName}</p>
+                      <p className="text-[10px] text-[#5c554d] dark:text-[#a89f94]">
                         {rev.visitType ? `${rev.visitType} · ` : ""}
                         {timeAgo(rev.createdAt)}
                       </p>
                     </div>
                   </div>
-
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
-                      ★ {rev.rating}
+                    <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#1c1917] dark:text-[#f5f1eb] bg-white dark:bg-[#1a1815] px-2 py-0.5 rounded-lg border border-[#e4ded4] dark:border-[#2e2a24] tabular-nums">
+                      <span className="material-symbols-outlined text-[13px] text-[#c27d23] dark:text-[#e9a84c]" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">
+                        star
+                      </span>
+                      {rev.rating}
                     </span>
                     {canDelete && (
                       <button
                         type="button"
                         onClick={() => handleDelete(rev.id)}
-                        className="text-slate-400 hover:text-rose-500 p-0.5 cursor-pointer"
-                        title="Hapus ulasan"
+                        className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#5c554d] hover:text-[#b84a32] rounded-lg"
+                        aria-label="Hapus ulasan"
                       >
-                        <span className="material-symbols-outlined text-[15px]">delete</span>
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
                       </button>
                     )}
                   </div>
                 </div>
-                <p className="text-xs text-[#434655] dark:text-slate-300 leading-relaxed">{rev.comment}</p>
+                <p className="text-xs text-[#1c1917] dark:text-[#f5f1eb] leading-relaxed">{rev.comment}</p>
               </div>
             );
           })}

@@ -24,12 +24,12 @@ export function Slider({ value, min, max, step, onChange, ariaLabel, className }
       onValueChange={([v]) => onChange(v)}
       aria-label={ariaLabel}
     >
-      <RadixSlider.Track className="relative h-2 grow overflow-hidden rounded-full bg-slate-200">
-        <RadixSlider.Range className="absolute h-full rounded-full bg-gradient-to-r from-brand-400 to-brand-600" />
+      <RadixSlider.Track className="relative h-2 grow overflow-hidden rounded-full bg-[#e4ded4] dark:bg-[#2e2a24]">
+        <RadixSlider.Range className="absolute h-full rounded-full bg-[#b84a32] dark:bg-[#e06b51]" />
       </RadixSlider.Track>
       <RadixSlider.Thumb
         data-slot="slider-thumb"
-        className="block h-6 w-6 rounded-full border-[3px] border-brand-600 bg-white shadow-md transition-transform active:scale-110"
+        className="block h-6 w-6 rounded-full border-[3px] border-[#b84a32] dark:border-[#e06b51] bg-white shadow-sm transition-transform active:scale-110"
         aria-label={ariaLabel}
       />
     </RadixSlider.Root>

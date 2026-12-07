@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Slider } from "@/components/ui/Slider";
 import {
@@ -67,16 +66,16 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
     <BottomSheet
       open={open}
       onClose={close}
-      title="Filter & Preferensi"
-      subtitle="Atur kriteria tempat sesuai kenyamananmu"
+      title="Filter Preferensi & Rekomendasi"
+      subtitle="Sesuaikan budget, jarak, suasana, dan fasilitas tempat"
       footer={
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setDraft(DEFAULT_PREFERENCE)}
-            className="tactile-pop flex items-center justify-center gap-1.5 rounded-full border border-[#c3c5d8]/60 dark:border-slate-800 bg-white dark:bg-[#121319] px-5 py-3 text-xs font-bold text-[#434655] dark:text-slate-300 hover:bg-[#f2f3ff] dark:hover:bg-[#191a24] transition-all"
+            className="tactile-pop flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#e4ded4] dark:border-[#2e2a24] bg-white dark:bg-[#24211d] px-4 py-2.5 text-xs font-bold text-[#5c554d] dark:text-[#f5f1eb] hover:bg-[#efece6] dark:hover:bg-[#2e2a24] transition-colors"
             type="button"
           >
-            <span className="material-symbols-outlined text-[17px]">restart_alt</span>
+            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">restart_alt</span>
             <span>Reset</span>
           </button>
           <button
@@ -85,12 +84,14 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
               close();
             }}
             className={cn(
-              "tactile-pop flex-1 rounded-full py-3.5 px-4 text-xs font-extrabold text-white shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-1.5",
-              liveCount > 0 ? "bg-[#003ec5] dark:bg-blue-600 hover:bg-[#1d55f0] dark:hover:bg-blue-500 shadow-blue-600/30" : "bg-slate-800 dark:bg-slate-850"
+              "tactile-pop flex-1 min-h-[44px] rounded-xl py-2.5 px-4 text-xs font-bold text-white transition-colors flex items-center justify-center gap-1.5",
+              liveCount > 0
+                ? "bg-[#b84a32] hover:bg-[#9e3c27] dark:bg-[#e06b51] dark:text-[#11100e]"
+                : "bg-[#5c554d] dark:bg-[#2e2a24]"
             )}
             type="button"
           >
-            <span className="material-symbols-outlined text-[18px]">check</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">check</span>
             <span>
               {liveCount > 0 ? `Terapkan (${liveCount} Tempat Cocok)` : "Terapkan (0 Tempat)"}
             </span>
@@ -99,14 +100,15 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
       }
     >
       <div className="space-y-6 pt-2 pb-6 px-1">
-        {/* 1. Kategori Tempat (Stitch 5-column grid) */}
+        {/* 1. Kategori Tempat */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#131b2e] dark:text-white">Kategori Tempat</h3>
+            <h3 className="text-sm font-bold text-[#1c1917] dark:text-[#f5f1eb]">Kategori Tempat</h3>
             {draft.category && (
               <button
+                type="button"
                 onClick={() => patch({ category: null })}
-                className="text-xs text-[#003ec5] dark:text-blue-400 font-semibold hover:underline"
+                className="min-h-[36px] px-2 text-xs text-[#b84a32] dark:text-[#e06b51] font-semibold hover:underline"
               >
                 Pilih Semua
               </button>
@@ -117,71 +119,60 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
               const active = draft.category === value;
               const icon = CATEGORY_ICONS[value] || "storefront";
               return (
-                <motion.button
+                <button
                   key={value}
                   type="button"
-                  whileTap={{ scale: 0.92 }}
                   onClick={() => patch({ category: active ? null : value })}
                   className={cn(
-                    "flex flex-col items-center justify-center p-2 rounded-2xl transition-all cursor-pointer",
+                    "flex min-h-[64px] flex-col items-center justify-center p-2 rounded-xl transition-colors tactile-pop",
                     active
-                      ? "bg-[#003ec5] dark:bg-blue-600 text-white shadow-xs border border-[#003ec5] dark:border-blue-500"
-                      : "bg-[#f2f3ff] dark:bg-[#121319] text-[#434655] dark:text-slate-300 hover:bg-[#eaedff] dark:hover:bg-[#191a24] border border-[#c3c5d8]/30 dark:border-slate-800"
+                      ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e] border border-transparent"
+                      : "bg-[#efece6] dark:bg-[#24211d] text-[#5c554d] dark:text-[#a89f94] hover:bg-[#e4ded4] dark:hover:bg-[#2e2a24] border border-[#e4ded4] dark:border-[#2e2a24]"
                   )}
                 >
-                  <div
-                    className={cn(
-                      "w-9 h-9 rounded-full flex items-center justify-center mb-1 text-[18px]",
-                      active ? "bg-white/20 text-white" : "bg-[#e2e7ff] dark:bg-[#1a1c29] text-[#003ec5] dark:text-blue-400"
-                    )}
-                  >
-                    <span className="material-symbols-outlined text-[19px]">{icon}</span>
-                  </div>
+                  <span className="material-symbols-outlined text-[19px] mb-1" aria-hidden="true">{icon}</span>
                   <span className="text-[11px] font-bold truncate max-w-full tracking-tight">{label}</span>
-                </motion.button>
+                </button>
               );
             })}
           </div>
         </section>
 
-        {/* 2. Tujuan / Aktivitas (Stitch Pill Chips with Checkmark) */}
+        {/* 2. Jenis Aktivitas */}
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">Tujuan / Aktivitas</h3>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Pilih fokus utama</span>
+            <h3 className="text-sm font-bold text-[#1c1917] dark:text-[#f5f1eb]">Jenis Aktivitas</h3>
+            <span className="text-[11px] text-[#5c554d] dark:text-[#a89f94] font-medium">Pilih fokus utama</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {ACTIVITIES.map(({ value, label }) => {
               const active = draft.activity === value;
               return (
-                <motion.button
+                <button
                   key={value}
                   type="button"
-                  whileTap={{ scale: 0.93 }}
                   onClick={() => patch({ activity: active ? null : value })}
                   className={cn(
-                    "h-9 px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer tracking-tight",
+                    "min-h-[40px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors tactile-pop",
                     active
-                      ? "bg-[#003ec5] dark:bg-blue-600 text-white shadow-xs border border-[#003ec5] dark:border-blue-500 font-bold"
-                      : "bg-[#f2f3ff] dark:bg-[#121319] text-[#434655] dark:text-slate-300 hover:bg-[#eaedff] dark:hover:bg-[#191a24] border border-[#c3c5d8]/40 dark:border-slate-800"
+                      ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e] font-bold"
+                      : "bg-[#efece6] dark:bg-[#24211d] text-[#5c554d] dark:text-[#a89f94] hover:bg-[#e4ded4] dark:hover:bg-[#2e2a24] border border-[#e4ded4] dark:border-[#2e2a24]"
                   )}
                 >
                   <span>{label}</span>
-                  {active && (
-                    <span className="material-symbols-outlined text-[15px]">check</span>
-                  )}
-                </motion.button>
+                  {active && <span className="material-symbols-outlined text-[15px]" aria-hidden="true">check</span>}
+                </button>
               );
             })}
           </div>
         </section>
 
-        {/* 3. Budget per Orang (Stitch Container Card) */}
-        <section className="p-3.5 rounded-2xl bg-[#f2f3ff] dark:bg-[#0c0d12] border border-[#c3c5d8]/40 dark:border-slate-800 space-y-3">
+        {/* 3. Budget Maksimal per Orang */}
+        <section className="p-3.5 rounded-2xl bg-[#efece6] dark:bg-[#24211d] border border-[#e4ded4] dark:border-[#2e2a24] space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-900 dark:text-white tracking-tight">Budget per orang</span>
-            <span className="text-xs font-extrabold tabular-nums text-[#003ec5] dark:text-blue-400 tracking-tight">
-              Maks {formatRupiahShort(draft.maxBudget)}
+            <span className="text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb]">Budget Maksimal / Orang</span>
+            <span className="text-xs font-extrabold tabular-nums text-[#b84a32] dark:text-[#e06b51]">
+              {formatRupiahShort(draft.maxBudget)}
             </span>
           </div>
 
@@ -194,7 +185,7 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
             ariaLabel="Maksimal budget per orang"
           />
 
-          <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 font-semibold tabular-nums">
+          <div className="flex justify-between text-[10px] text-[#5c554d] dark:text-[#a89f94] font-semibold tabular-nums">
             <span>{formatRupiahShort(BUDGET_RANGE.min)}</span>
             <span>{formatRupiahShort(Math.round((BUDGET_RANGE.min + BUDGET_RANGE.max) / 2))}</span>
             <span>{formatRupiahShort(BUDGET_RANGE.max)}+</span>
@@ -202,30 +193,29 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
 
           <div className="flex items-center gap-1.5 pt-1 overflow-x-auto no-scrollbar">
             {[25000, 50000, 80000, 150000, 250000].map((preset) => (
-              <motion.button
+              <button
                 key={preset}
                 type="button"
-                whileTap={{ scale: 0.92 }}
                 onClick={() => patch({ maxBudget: preset })}
                 className={cn(
-                  "h-7 px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer tracking-tight tabular-nums",
+                  "min-h-[36px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors tabular-nums",
                   draft.maxBudget === preset
-                    ? "bg-[#003ec5] dark:bg-blue-600 text-white shadow-2xs font-bold"
-                    : "bg-white dark:bg-[#121319] text-[#434655] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a1b24] border border-[#c3c5d8]/40 dark:border-slate-800"
+                    ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e] font-bold"
+                    : "bg-white dark:bg-[#1a1815] text-[#5c554d] dark:text-[#a89f94] border border-[#e4ded4] dark:border-[#2e2a24]"
                 )}
               >
                 {formatRupiahShort(preset)}
-              </motion.button>
+              </button>
             ))}
           </div>
         </section>
 
-        {/* 4. Radius Jarak (Stitch Container Card) */}
-        <section className="p-3.5 rounded-2xl bg-[#f2f3ff] dark:bg-[#0c0d12] border border-[#c3c5d8]/40 dark:border-slate-800 space-y-3">
+        {/* 4. Jarak Maksimum dari Lokasi */}
+        <section className="p-3.5 rounded-2xl bg-[#efece6] dark:bg-[#24211d] border border-[#e4ded4] dark:border-[#2e2a24] space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-900 dark:text-white tracking-tight">Radius Jarak</span>
-            <span className="text-xs font-extrabold tabular-nums text-[#003ec5] dark:text-blue-400 tracking-tight">
-              Maks {draft.maxDistanceKm} km
+            <span className="text-xs font-bold text-[#1c1917] dark:text-[#f5f1eb]">Jarak Maksimum dari Lokasi</span>
+            <span className="text-xs font-extrabold tabular-nums text-[#b84a32] dark:text-[#e06b51]">
+              {draft.maxDistanceKm} km
             </span>
           </div>
 
@@ -238,7 +228,7 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
             ariaLabel="Maksimal jarak dalam kilometer"
           />
 
-          <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 font-semibold tabular-nums">
+          <div className="flex justify-between text-[10px] text-[#5c554d] dark:text-[#a89f94] font-semibold tabular-nums">
             <span>{DISTANCE_RANGE.min} km</span>
             <span>{Math.round((DISTANCE_RANGE.min + DISTANCE_RANGE.max) / 2)} km</span>
             <span>{DISTANCE_RANGE.max} km</span>
@@ -246,20 +236,19 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
 
           <div className="flex items-center gap-1.5 pt-1 overflow-x-auto no-scrollbar">
             {[1, 3, 5, 10, 15].map((km) => (
-              <motion.button
+              <button
                 key={km}
                 type="button"
-                whileTap={{ scale: 0.92 }}
                 onClick={() => patch({ maxDistanceKm: km })}
                 className={cn(
-                  "h-7 px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer tracking-tight tabular-nums",
+                  "min-h-[36px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors tabular-nums",
                   draft.maxDistanceKm === km
-                    ? "bg-[#003ec5] dark:bg-blue-600 text-white shadow-2xs font-bold"
-                    : "bg-white dark:bg-[#121319] text-[#434655] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a1b24] border border-[#c3c5d8]/40 dark:border-slate-800"
+                    ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e] font-bold"
+                    : "bg-white dark:bg-[#1a1815] text-[#5c554d] dark:text-[#a89f94] border border-[#e4ded4] dark:border-[#2e2a24]"
                 )}
               >
                 {km} km
-              </motion.button>
+              </button>
             ))}
           </div>
         </section>
@@ -267,69 +256,69 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
         {/* 5. Suasana / Atmosphere */}
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">Suasana yang Dicari</h3>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Bisa pilih lebih dari 1</span>
+            <h3 className="text-sm font-bold text-[#1c1917] dark:text-[#f5f1eb]">Suasana Tempat</h3>
+            <span className="text-[11px] text-[#5c554d] dark:text-[#a89f94] font-medium">Pilih lebih dari 1</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            {ATMOSPHERES.map(({ value, label, emoji }) => {
+            {ATMOSPHERES.map(({ value, label, icon }) => {
               const active = draft.atmospheres.includes(value);
               return (
-                <motion.button
+                <button
                   key={value}
                   type="button"
-                  whileTap={{ scale: 0.93 }}
                   onClick={() => patch({ atmospheres: toggleIn(draft.atmospheres, value) })}
                   className={cn(
-                    "h-8 px-3 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer tracking-tight",
+                    "min-h-[40px] px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors tactile-pop",
                     active
-                      ? "bg-[#003ec5] dark:bg-blue-600 text-white shadow-xs border border-[#003ec5] dark:border-blue-500 font-bold"
-                      : "bg-[#f2f3ff] dark:bg-[#121319] text-[#434655] dark:text-slate-300 hover:bg-[#eaedff] dark:hover:bg-[#191a24] border border-[#c3c5d8]/40 dark:border-slate-800"
+                      ? "bg-[#b84a32] dark:bg-[#e06b51] text-white dark:text-[#11100e] font-bold"
+                      : "bg-[#efece6] dark:bg-[#24211d] text-[#5c554d] dark:text-[#a89f94] hover:bg-[#e4ded4] dark:hover:bg-[#2e2a24] border border-[#e4ded4] dark:border-[#2e2a24]"
                   )}
                 >
-                  <span>{emoji}</span>
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">{icon}</span>
                   <span>{label}</span>
-                </motion.button>
+                </button>
               );
             })}
           </div>
         </section>
 
-        {/* 6. Fasilitas Wajib (Checklist Cards) */}
+        {/* 6. Fasilitas Wajib */}
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">Fasilitas Wajib</h3>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Kriteria wajib</span>
+            <h3 className="text-sm font-bold text-[#1c1917] dark:text-[#f5f1eb]">Fasilitas Wajib</h3>
+            <span className="text-[11px] text-[#5c554d] dark:text-[#a89f94] font-medium">Kriteria wajib</span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             {FACILITIES.map(({ value, label }) => {
               const checked = draft.facilities.includes(value);
               const icon = FACILITY_ICONS[value] || "check_box";
               return (
-                <motion.button
+                <button
                   key={value}
                   type="button"
-                  whileTap={{ scale: 0.95 }}
                   onClick={() => patch({ facilities: toggleIn(draft.facilities, value) })}
                   className={cn(
-                    "flex items-center justify-between p-2.5 rounded-xl border text-left transition-all cursor-pointer",
+                    "flex min-h-[44px] items-center justify-between p-2.5 rounded-xl border text-left transition-colors tactile-pop",
                     checked
-                      ? "bg-[#dce1ff] dark:bg-blue-950/60 border-[#003ec5] dark:border-blue-700 text-[#003ec5] dark:text-blue-300 font-bold"
-                      : "bg-white dark:bg-[#121319] border-[#c3c5d8]/40 dark:border-slate-800 text-[#434655] dark:text-slate-300 hover:bg-[#f2f3ff] dark:hover:bg-[#191a24]"
+                      ? "bg-[#fdf4f1] dark:bg-[#2b1a16] border-[#b84a32] dark:border-[#e06b51] text-[#b84a32] dark:text-[#e06b51] font-bold"
+                      : "bg-white dark:bg-[#1a1815] border-[#e4ded4] dark:border-[#2e2a24] text-[#5c554d] dark:text-[#a89f94] hover:bg-[#efece6] dark:hover:bg-[#24211d]"
                   )}
                 >
                   <div className="flex items-center gap-2 truncate">
-                    <span className="material-symbols-outlined text-[18px]">{icon}</span>
-                    <span className="text-xs truncate tracking-tight">{label}</span>
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">{icon}</span>
+                    <span className="text-xs truncate">{label}</span>
                   </div>
                   <div
                     className={cn(
                       "w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0",
-                      checked ? "bg-[#003ec5] dark:bg-blue-600 border-[#003ec5] dark:border-blue-500 text-white" : "border-[#c3c5d8] dark:border-slate-700"
+                      checked
+                        ? "bg-[#b84a32] dark:bg-[#e06b51] border-[#b84a32] dark:border-[#e06b51] text-white dark:text-[#11100e]"
+                        : "border-[#c7bfb4] dark:border-[#443e36]"
                     )}
                   >
-                    {checked && <span className="material-symbols-outlined text-[13px]">check</span>}
+                    {checked && <span className="material-symbols-outlined text-[13px]" aria-hidden="true">check</span>}
                   </div>
-                </motion.button>
+                </button>
               );
             })}
           </div>

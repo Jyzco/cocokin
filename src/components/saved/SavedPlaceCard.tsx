@@ -27,41 +27,39 @@ export function SavedPlaceCard({ place, onPlan, onRemove }: SavedPlaceCardProps)
   const distanceKm = haversineKm(userLocation, place.coords);
   const open = isOpenNow(place.openHours);
 
-  const crowdColors = {
-    low: { text: "text-emerald-800", dot: "bg-emerald-500", label: "Sepi" },
-    medium: { text: "text-amber-800", dot: "bg-amber-500", label: "Sedang" },
-    high: { text: "text-rose-800", dot: "bg-rose-500", label: "Ramai" },
+  const crowdMeta = {
+    low: { dot: "bg-[#2a6f4e] dark:bg-[#52b788]", label: "Lengang" },
+    medium: { dot: "bg-[#c27d23] dark:bg-[#e9a84c]", label: "Kondusif" },
+    high: { dot: "bg-[#b84a32] dark:bg-[#e06b51]", label: "Ramai" },
   }[place.crowdLevel];
 
   return (
     <motion.article
       layout
-      initial={{ opacity: 0, y: 14, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      whileHover={{ y: -3 }}
-      transition={{ type: "spring", stiffness: 400, damping: 28 }}
-      className="bg-white dark:bg-[#0c0d12] rounded-2xl border border-slate-200/80 dark:border-white/8 overflow-hidden shadow-xs hover:shadow-md transition-all"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.2 }}
+      className="bg-white dark:bg-[#1a1815] rounded-2xl border border-[#e4ded4] dark:border-[#2e2a24] overflow-hidden"
     >
       <div className="relative">
         <Link href={`/place/${place.id}`} className="block">
-          <div className="relative w-full h-40 overflow-hidden bg-slate-900">
+          <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#24211d]">
             <SmartImage
               src={place.images[0]}
               alt={place.name}
               category={place.category}
               className="w-full h-full object-cover"
-              imgClassName="transition-transform duration-700 hover:scale-108"
             />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-black/15" />
 
             <div className="absolute top-3 left-3 flex items-center gap-1.5">
-              <span className="rounded-full bg-[#003ec5] dark:bg-blue-600 px-2.5 py-1 text-xs font-bold text-white shadow-xs tracking-tight">
+              <span className="rounded-lg bg-[#b84a32] px-2.5 py-1 text-[11px] font-bold text-white">
                 {labelOf.category(place.category)}
               </span>
               {place.verification === "verified" && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#6ffbbe] text-[#002113] px-2.5 py-1 text-[11px] font-extrabold shadow-xs tracking-tight">
-                  <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                <span className="inline-flex items-center gap-1 rounded-lg bg-[#2a6f4e] text-white px-2 py-1 text-[11px] font-bold">
+                  <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">
                     verified
                   </span>
                   Terverifikasi
@@ -70,81 +68,85 @@ export function SavedPlaceCard({ place, onPlan, onRemove }: SavedPlaceCardProps)
             </div>
 
             <div className="absolute bottom-2.5 left-3 flex items-center gap-1.5 text-xs">
-              <span className="bg-white/95 dark:bg-black/80 backdrop-blur-md px-2.5 py-0.5 rounded-full flex items-center gap-1 font-semibold text-[11px] shadow-xs border border-transparent dark:border-white/10 tracking-tight">
-                <span className={cn("w-1.5 h-1.5 rounded-full animate-pulse", crowdColors.dot)} />
-                <span className={cn(crowdColors.text, "dark:text-slate-200")}>{crowdColors.label}</span>
+              <span className="bg-white/95 dark:bg-[#1a1815]/95 px-2.5 py-0.5 rounded-lg flex items-center gap-1.5 font-semibold text-[11px] text-[#1c1917] dark:text-[#f5f1eb]">
+                <span className={cn("w-1.5 h-1.5 rounded-full", crowdMeta.dot)} />
+                <span>{crowdMeta.label}</span>
               </span>
-              <span className={cn(
-                "px-2.5 py-0.5 rounded-full text-[10px] font-bold backdrop-blur-md tracking-tight",
-                open ? "bg-emerald-600/85 text-white" : "bg-black/60 text-slate-300"
-              )}>
+              <span
+                className={cn(
+                  "px-2.5 py-0.5 rounded-lg text-[11px] font-bold",
+                  open ? "bg-[#2a6f4e] text-white" : "bg-black/70 text-[#d6d0c7]"
+                )}
+              >
                 {open ? "Buka" : "Tutup"}
               </span>
             </div>
           </div>
         </Link>
 
-        {/* Favorite removal button */}
-        <motion.button
-          whileHover={{ scale: 1.1 }}
-          whileTap={{ scale: 0.8 }}
+        <button
+          type="button"
           onClick={() => onRemove(place.id)}
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 dark:bg-black/70 backdrop-blur-md flex items-center justify-center text-rose-500 shadow-sm border border-transparent dark:border-white/10 cursor-pointer transition-colors"
+          className="absolute top-2 right-2 w-11 h-11 rounded-xl bg-black/50 hover:bg-black/70 flex items-center justify-center text-[#e06b51] border border-white/15 transition-colors"
           title="Hapus dari Favorit"
+          aria-label={`Hapus ${place.name} dari Favorit`}
         >
-          <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+          <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">
             favorite
           </span>
-        </motion.button>
+        </button>
       </div>
 
       <div className="p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <Link href={`/place/${place.id}`}>
-              <h3 className="text-base font-bold text-[#131b2e] dark:text-white hover:text-[#003ec5] dark:hover:text-blue-400 truncate tracking-tight">
+              <h2 className="text-base font-bold text-[#1c1917] dark:text-[#f5f1eb] hover:text-[#b84a32] dark:hover:text-[#e06b51] truncate">
                 {place.name}
-              </h3>
+              </h2>
             </Link>
-            <p className="text-xs text-[#434655] dark:text-slate-400 mt-0.5 tracking-tight font-normal">
-              {place.area} • <span className="font-bold tabular-nums text-[#003ec5] dark:text-blue-400">{formatDistance(distanceKm, distanceUnit)}</span>
+            <p className="text-xs text-[#5c554d] dark:text-[#a89f94] mt-0.5">
+              {place.area} ·{" "}
+              <span className="font-bold tabular-nums text-[#b84a32] dark:text-[#e06b51]">
+                {formatDistance(distanceKm, distanceUnit)}
+              </span>
             </p>
           </div>
 
-          <div className="flex items-center gap-1 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200/60 dark:border-amber-900/50 shrink-0">
-            <span className="material-symbols-outlined text-amber-500 text-xs" style={{ fontVariationSettings: "'FILL' 1" }}>
+          <div className="flex items-center gap-1 bg-[#fdf6eb] dark:bg-[#2a2013] px-2 py-1 rounded-lg border border-[#c27d23]/30 shrink-0">
+            <span className="material-symbols-outlined text-[#c27d23] dark:text-[#e9a84c] text-[14px]" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">
               star
             </span>
-            <span className="text-xs font-bold tabular-nums text-amber-900 dark:text-amber-300">{place.rating.toFixed(1)}</span>
+            <span className="text-xs font-bold tabular-nums text-[#1c1917] dark:text-[#f5f1eb]">
+              {place.rating.toFixed(1)}
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-xs text-[#434655] dark:text-slate-400 pt-1 tracking-tight">
-          <span>Est. <strong className="font-bold tabular-nums text-[#131b2e] dark:text-white">{formatPriceRange(place.priceMin, place.priceMax)}</strong> / org</span>
-        </div>
+        <p className="text-xs font-semibold tabular-nums text-[#5c554d] dark:text-[#a89f94]">
+          Kisaran: <span className="text-[#1c1917] dark:text-[#f5f1eb] font-bold">{formatPriceRange(place.priceMin, place.priceMax)}</span> / orang
+        </p>
 
-        {/* Action row */}
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            onClick={() => onPlan(place)}
-            className="flex-1 h-9 rounded-xl bg-[#003ec5] dark:bg-blue-600 hover:bg-[#1d55f0] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors tracking-tight cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[16px]">calendar_add_on</span>
-            <span>Buat Jadwal</span>
-          </motion.button>
-
-          <motion.a
-            whileTap={{ scale: 0.95 }}
+        <div className="flex items-center gap-2 pt-1">
+          <a
             href={googleMapsDirectionUrl(place.coords, place.name)}
             target="_blank"
             rel="noopener noreferrer"
-            className="h-9 px-3 rounded-xl bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#121319] dark:hover:bg-[#1a1b24] text-[#131b2e] dark:text-white text-xs font-semibold flex items-center justify-center gap-1 border border-slate-200/80 dark:border-slate-800 transition-colors tracking-tight"
-            title="Buka Peta"
+            className="flex-1 min-h-[44px] rounded-xl border border-[#e4ded4] dark:border-[#2e2a24] bg-[#efece6] dark:bg-[#24211d] hover:bg-[#e4ded4] text-[#1c1917] dark:text-[#f5f1eb] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
           >
-            <span className="material-symbols-outlined text-[16px] text-[#003ec5] dark:text-blue-400">directions</span>
+            <span className="material-symbols-outlined text-[16px] text-[#b84a32] dark:text-[#e06b51]" aria-hidden="true">
+              directions
+            </span>
             <span>Rute</span>
-          </motion.a>
+          </a>
+          <button
+            type="button"
+            onClick={() => onPlan(place)}
+            className="flex-[1.4] min-h-[44px] rounded-xl bg-[#b84a32] dark:bg-[#e06b51] hover:bg-[#9e3c27] text-white dark:text-[#11100e] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors tactile-pop"
+          >
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_add_on</span>
+            <span>Buat Rencana</span>
+          </button>
         </div>
       </div>
     </motion.article>

@@ -47,7 +47,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children, footer, 
             role="dialog"
             aria-modal="true"
             className={cn(
-              "relative flex max-h-[92dvh] w-full max-w-[440px] flex-col rounded-t-[28px] bg-white dark:bg-[#0c0d12] border-t border-transparent dark:border-white/10 shadow-2xl",
+              "relative flex max-h-[92dvh] w-full max-w-[430px] flex-col rounded-t-[24px] bg-white dark:bg-[#1a1815] border-t border-[#e4ded4] dark:border-[#2e2a24] shadow-2xl",
               className
             )}
             initial={{ y: "100%" }}
@@ -67,12 +67,12 @@ export function BottomSheet({ open, onClose, title, subtitle, children, footer, 
             {(title || subtitle) && (
               <div className="flex items-start justify-between gap-3 px-5 pt-1 pb-3">
                 <div>
-                  {title && <h2 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h2>}
-                  {subtitle && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
+                  {title && <h2 className="text-lg font-bold text-[#1c1917] dark:text-[#f5f1eb]">{title}</h2>}
+                  {subtitle && <p className="mt-0.5 text-sm text-[#5c554d] dark:text-[#a89f94]">{subtitle}</p>}
                 </div>
                 <button
                   onClick={onClose}
-                  className="rounded-full bg-slate-100 dark:bg-[#191a23] p-2 text-slate-500 dark:text-slate-400 transition hover:bg-slate-200 dark:hover:bg-[#252632]"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#efece6] dark:bg-[#24211d] text-[#5c554d] dark:text-[#a89f94] transition hover:bg-[#e4ded4] dark:hover:bg-[#2e2a24]"
                   aria-label="Tutup"
                 >
                   <X className="h-4 w-4" />
@@ -85,7 +85,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children, footer, 
             >
               {children}
             </div>
-            {footer && <div className="pb-safe border-t border-slate-100 dark:border-slate-800/80 px-5 pt-3 pb-4 bg-white dark:bg-[#0c0d12]">{footer}</div>}
+            {footer && <div className="pb-safe border-t border-[#e4ded4] dark:border-[#2e2a24] px-5 pt-3 pb-4 bg-white dark:bg-[#1a1815]">{footer}</div>}
           </motion.div>
         </div>
       )}

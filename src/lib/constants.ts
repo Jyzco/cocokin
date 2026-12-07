@@ -49,15 +49,15 @@ export const CATEGORIES: { value: Category; label: string; icon: LucideIcon }[] 
   { value: "rekreasi", label: "Rekreasi", icon: FerrisWheel },
 ];
 
-export const ATMOSPHERES: { value: Atmosphere; label: string; emoji: string }[] = [
-  { value: "tenang", label: "Tenang", emoji: "🤫" },
-  { value: "ramai", label: "Ramai", emoji: "🎉" },
-  { value: "cozy", label: "Cozy", emoji: "🛋️" },
-  { value: "work-friendly", label: "Work-friendly", emoji: "💻" },
-  { value: "romantis", label: "Romantis", emoji: "🌹" },
-  { value: "instagramable", label: "Instagramable", emoji: "📸" },
-  { value: "family-friendly", label: "Ramah Keluarga", emoji: "👨‍👩‍👧" },
-  { value: "alam", label: "Nuansa Alam", emoji: "🌿" },
+export const ATMOSPHERES: { value: Atmosphere; label: string; icon: string }[] = [
+  { value: "tenang", label: "Tenang", icon: "volume_off" },
+  { value: "ramai", label: "Ramai", icon: "celebration" },
+  { value: "cozy", label: "Cozy", icon: "weekend" },
+  { value: "work-friendly", label: "Work-friendly", icon: "laptop_mac" },
+  { value: "romantis", label: "Romantis", icon: "favorite" },
+  { value: "instagramable", label: "Instagramable", icon: "photo_camera" },
+  { value: "family-friendly", label: "Ramah Keluarga", icon: "family_restroom" },
+  { value: "alam", label: "Nuansa Alam", icon: "park" },
 ];
 
 export const FACILITIES: { value: Facility; label: string; icon: LucideIcon }[] = [
@@ -93,6 +93,7 @@ export const USER_LOCATION: Coordinates & { label: string } = {
 };
 
 export const LOCATION_PRESETS: (Coordinates & { label: string; desc: string })[] = [
+  { label: "Tembalang, Kota Semarang", desc: "Area kampus Undip, working space & kafe nugas", lat: -7.0520, lng: 110.4400 },
   { label: "Simpang Lima, Kota Semarang", desc: "Pusat kota, kuliner malam & cafe hits", lat: -6.9904, lng: 110.4228 },
   { label: "Kota Lama, Kota Semarang", desc: "Cagar budaya bersejarah & bistro estetik", lat: -6.9680, lng: 110.4280 },
   { label: "Gajahmungkur, Kota Semarang", desc: "Semarang Atas & resto vintage pemandangan bukit", lat: -7.0050, lng: 110.4180 },
@@ -108,7 +109,7 @@ export const LOCATION_PRESETS: (Coordinates & { label: string; desc: string })[]
 export interface FilterPreset {
   id: string;
   title: string;
-  emoji: string;
+  icon: string;
   desc: string;
   preference: Partial<UserPreference>;
 }
@@ -116,8 +117,8 @@ export interface FilterPreset {
 export const FILTER_PRESETS: FilterPreset[] = [
   {
     id: "wfc",
-    title: "WFC Santai",
-    emoji: "💻",
+    title: "Nugas & Kerja",
+    icon: "laptop_mac",
     desc: "Colokan & WiFi kencang, suasana tenang",
     preference: {
       activity: "kerja",
@@ -131,7 +132,7 @@ export const FILTER_PRESETS: FilterPreset[] = [
   {
     id: "date",
     title: "Date Syahdu",
-    emoji: "🌹",
+    icon: "favorite",
     desc: "Suasana romantis & estetik",
     preference: {
       activity: "date",
@@ -145,7 +146,7 @@ export const FILTER_PRESETS: FilterPreset[] = [
   {
     id: "nongkrong",
     title: "Nongkrong Hemat",
-    emoji: "👥",
+    icon: "groups",
     desc: "Ramah kantong & seru bareng teman",
     preference: {
       activity: "nongkrong",
@@ -159,7 +160,7 @@ export const FILTER_PRESETS: FilterPreset[] = [
   {
     id: "healing",
     title: "Healing Adem",
-    emoji: "🌿",
+    icon: "park",
     desc: "Nuansa alam terbuka dan sejuk",
     preference: {
       activity: "healing",
@@ -173,7 +174,7 @@ export const FILTER_PRESETS: FilterPreset[] = [
   {
     id: "keluarga",
     title: "Wisata Keluarga",
-    emoji: "👨‍👩‍👧",
+    icon: "family_restroom",
     desc: "Ramah anak, parkir luas, & musholla",
     preference: {
       activity: "keluarga",
