@@ -21,6 +21,7 @@ export default function SavedPage() {
   const addPlan = useAppStore((s) => s.addPlan);
   const removePlan = useAppStore((s) => s.removePlan);
   const toggleFavorite = useAppStore((s) => s.toggleFavorite);
+  const visitReminders = useAppStore((s) => s.settings?.notifications?.visitReminders ?? true);
   const toast = useToast((s) => s.show);
 
   const [activeTab, setActiveTab] = useState<MainTab>("plans");
@@ -39,8 +40,8 @@ export default function SavedPage() {
   const [selectedTime, setSelectedTime] = useState<string>("14:00");
   const [quickNotes, setQuickNotes] = useState<string>("");
 
-  const today = new Date();
-  const todayKey = toDateKey(today);
+  const [todayKey] = useState(() => toDateKey(new Date()));
+  const effectivePlaceId = selectedPlaceId || places[0]?.id || "";
 
   const placeMap = useMemo(() => {
     return new Map(places.map((p) => [p.id, p]));
@@ -99,9 +100,10 @@ export default function SavedPage() {
     const list = [];
     const dayNames = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
+    const base = new Date();
     for (let i = 0; i < 6; i++) {
-      const d = new Date();
-      d.setDate(today.getDate() + i);
+      const d = new Date(base);
+      d.setDate(base.getDate() + i);
       list.push({
         offset: i,
         dayName: dayNames[d.getDay()],
@@ -111,16 +113,21 @@ export default function SavedPage() {
       });
     }
     return list;
-  }, [today]);
+  }, []);
+
+  const todayPlans = useMemo(
+    () => upcomingPlans.filter((p) => p.date === todayKey),
+    [upcomingPlans, todayKey]
+  );
 
   const handleSaveInlinePlan = () => {
     const chosenDate = dateOptions[selectedDateOffset]?.dateKey || todayKey;
-    if (!selectedPlaceId) {
+    if (!effectivePlaceId) {
       toast("Pilih tempat terlebih dahulu", "error");
       return;
     }
     addPlan({
-      placeId: selectedPlaceId,
+      placeId: effectivePlaceId,
       date: chosenDate,
       time: selectedTime,
       notes: quickNotes.trim(),
@@ -218,6 +225,18 @@ export default function SavedPage() {
       <main className="px-4 mt-4 space-y-4">
         {activeTab === "plans" ? (
           <>
+            {visitReminders && todayPlans.length > 0 && (
+              <div className="rounded-2xl border border-blue-200/80 dark:border-blue-800/50 bg-blue-50/80 dark:bg-blue-950/30 px-3.5 py-2.5 flex items-center gap-2.5 text-xs">
+                <span className="material-symbols-outlined text-[18px] text-[#003ec5] dark:text-blue-400">
+                  notifications_active
+                </span>
+                <p className="text-[#131b2e] dark:text-blue-100">
+                  Pengingat hari ini: ada <strong>{todayPlans.length}</strong> kunjungan terjadwal (pukul{" "}
+                  <span className="tabular-nums font-bold">{todayPlans[0].time}</span> WIB).
+                </p>
+              </div>
+            )}
+
             {/* Sub-filter chips for Plans */}
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
               {[
@@ -324,7 +343,7 @@ export default function SavedPage() {
                       Pilih Tempat
                     </label>
                     <select
-                      value={selectedPlaceId}
+                      value={effectivePlaceId}
                       onChange={(e) => setSelectedPlaceId(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl p-2.5 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
                     >

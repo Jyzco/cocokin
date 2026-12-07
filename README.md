@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CocokIn — Smart Place Match & Visit Planner
 
-## Getting Started
+Aplikasi web mobile-first untuk menemukan cafe, tempat nongkrong, makan, dan wisata yang paling cocok dengan preferensi budget, jarak, aktivitas, suasana, fasilitas, dan kepadatan live.
 
-First, run the development server:
+## Fitur Utama
+
+- **Smart Matching Engine** (`src/lib/matching.ts`): Menghitung skor kecocokan 0–100% secara real-time lengkap dengan saran relaksasi filter saat hasil kosong.
+- **Deteksi Lokasi GPS & Preset Area** (`LocationModal`): Mendukung Geolocation browser maupun titik area Jakarta Selatan, Tangerang Selatan, Bogor, dan Semarang.
+- **Detail Tempat Interaktif**: Peta interaktif OpenStreetMap, pelaporan kepadatan live, breakdown skor kecocokan, daftar menu per kategori, galeri foto + video ambient, serta **Ulasan & Rating Pengunjung**.
+- **Rencana Kunjungan & Favorit**: Jadwalkan kunjungan, ekspor ke Google Calendar, pengingat kunjungan hari ini, dan daftar tempat favorit per akun.
+- **Portal Pemilik & Admin Kurator** (`/manage`): Tambah/edit tempat, kelola menu (otomatis memperbarui rentang harga & level budget), update kepadatan live, statistik tempat real-time, serta antrean verifikasi/penolakan admin.
+- **Autentikasi Sesi & Multi-Peran**: Cookie `HttpOnly` bertanda tangan HMAC dengan hash sandi `scrypt` (`user`, `owner`, `admin`).
+
+## Akun Demo
+
+Semua akun demo memakai kata sandi **`cocokin123`** (atau gunakan tombol login 1-klik di halaman `/profile` & `/manage`):
+
+| Peran | Email | Hak Akses |
+| :--- | :--- | :--- |
+| Explorer (`user`) | `budi@cocokin.id` | Jelajah, favorit, rencana kunjungan, ulasan |
+| Pemilik (`owner`) | `owner@cocokin.id` | Semua fitur Explorer + tambah/edit tempat & menu |
+| Admin (`admin`) | `admin@cocokin.id` | Semua fitur + verifikasi/tolak tempat & reset demo |
+
+## Menjalankan Secara Lokal
+
+Prasyarat: **Node.js `>= 22.13.0`** (untuk modul bawaan `node:sqlite`).
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Deploy ke Vercel
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Pastikan project Vercel menggunakan **Node.js 22.x** (sesuai `engines.node`).
+2. Secara opsional set environment variable `COCOKIN_AUTH_SECRET` untuk secret penandatangan cookie sesi.
+3. Di lingkungan serverless Vercel (`VERCEL=1`), SQLite otomatis dijalankan di `/tmp/cocokin.db` dengan inisialisasi skema inline & auto-seed (catatan: storage `/tmp` bersifat *ephemeral* saat cold start).

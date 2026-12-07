@@ -27,6 +27,7 @@ import type {
   CrowdLevel,
   Facility,
   MenuItem,
+  Place,
 } from "@/lib/types";
 import { formatRupiah, formatRupiahShort } from "@/lib/utils";
 import { useAppStore, useToast, type NewPlaceInput } from "@/store/app-store";
@@ -34,6 +35,7 @@ import { useAppStore, useToast, type NewPlaceInput } from "@/store/app-store";
 interface NewPlaceSheetProps {
   open: boolean;
   onClose: () => void;
+  editingPlace?: Place | null;
 }
 
 const AREA_PRESETS = [
@@ -84,37 +86,50 @@ const VIDEO_PRESETS = [
   },
 ];
 
-export function NewPlaceSheet({ open, onClose }: NewPlaceSheetProps) {
+export function NewPlaceSheet({ open, onClose, editingPlace }: NewPlaceSheetProps) {
   const submitPlace = useAppStore((s) => s.submitPlace);
+  const editPlace = useAppStore((s) => s.editPlace);
   const ownerName = useAppStore((s) => s.ownerName);
   const toast = useToast((s) => s.show);
+  const isEditing = Boolean(editingPlace);
+  const [submitting, setSubmitting] = useState(false);
 
   // Form states
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState<Category>("cafe");
-  const [description, setDescription] = useState("");
-  const [area, setArea] = useState(AREA_PRESETS[0].area);
-  const [address, setAddress] = useState("");
-  const [coords, setCoords] = useState({ lat: AREA_PRESETS[0].lat, lng: AREA_PRESETS[0].lng });
+  const [name, setName] = useState(editingPlace?.name ?? "");
+  const [category, setCategory] = useState<Category>(editingPlace?.category ?? "cafe");
+  const [description, setDescription] = useState(editingPlace?.description ?? "");
+  const [area, setArea] = useState(editingPlace?.area ?? AREA_PRESETS[0].area);
+  const [address, setAddress] = useState(editingPlace?.address ?? "");
+  const [coords, setCoords] = useState(
+    editingPlace?.coords ?? { lat: AREA_PRESETS[0].lat, lng: AREA_PRESETS[0].lng }
+  );
 
-  const [priceMin, setPriceMin] = useState(25_000);
-  const [priceMax, setPriceMax] = useState(65_000);
+  const [priceMin, setPriceMin] = useState(editingPlace?.priceMin ?? 25_000);
+  const [priceMax, setPriceMax] = useState(editingPlace?.priceMax ?? 65_000);
 
-  const [openTime, setOpenTime] = useState("09:00");
-  const [closeTime, setCloseTime] = useState("22:00");
+  const [openTime, setOpenTime] = useState(editingPlace?.openHours.open ?? "09:00");
+  const [closeTime, setCloseTime] = useState(editingPlace?.openHours.close ?? "22:00");
 
-  const [atmospheres, setAtmospheres] = useState<Atmosphere[]>(["cozy", "work-friendly"]);
-  const [facilities, setFacilities] = useState<Facility[]>(["ac", "wifi", "colokan"]);
-  const [activities, setActivities] = useState<Activity[]>(["kerja", "nongkrong"]);
-  const crowdLevel: CrowdLevel = "low";
+  const [atmospheres, setAtmospheres] = useState<Atmosphere[]>(
+    editingPlace?.atmospheres ?? ["cozy", "work-friendly"]
+  );
+  const [facilities, setFacilities] = useState<Facility[]>(
+    editingPlace?.facilities ?? ["ac", "wifi", "colokan"]
+  );
+  const [activities, setActivities] = useState<Activity[]>(
+    editingPlace?.activities ?? ["kerja", "nongkrong"]
+  );
+  const crowdLevel: CrowdLevel = editingPlace?.crowdLevel ?? "low";
 
-  const [imageUrl, setImageUrl] = useState(PHOTO_PRESETS[0].url);
-  const [videoUrl, setVideoUrl] = useState(VIDEO_PRESETS[1].url);
+  const [imageUrl, setImageUrl] = useState(editingPlace?.images[0] ?? PHOTO_PRESETS[0].url);
+  const [videoUrl, setVideoUrl] = useState(editingPlace?.videoUrl ?? VIDEO_PRESETS[1].url);
 
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([
-    { name: "Signature Coffee", price: 28_000, group: "Kopi" },
-    { name: "Croissant / Pastry", price: 32_000, group: "Camilan" },
-  ]);
+  const [menuItems, setMenuItems] = useState<MenuItem[]>(
+    editingPlace?.menu ?? [
+      { name: "Signature Coffee", price: 28_000, group: "Kopi" },
+      { name: "Croissant / Pastry", price: 32_000, group: "Camilan" },
+    ]
+  );
 
   const [newMenuName, setNewMenuName] = useState("");
   const [newMenuPrice, setNewMenuPrice] = useState("");
@@ -159,7 +174,7 @@ export function NewPlaceSheet({ open, onClose }: NewPlaceSheetProps) {
     setMenuItems((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
       toast("Nama tempat wajib diisi", "error");
@@ -169,38 +184,85 @@ export function NewPlaceSheet({ open, onClose }: NewPlaceSheetProps) {
       toast("Alamat lengkap wajib diisi", "error");
       return;
     }
+    if (priceMin > priceMax) {
+      toast("Harga minimum tidak boleh melebihi harga maksimum", "error");
+      return;
+    }
 
-    const payload: NewPlaceInput = {
-      name: name.trim(),
-      category,
-      description: description.trim() || `${name} adalah tempat yang nyaman di area ${area}.`,
-      address: address.trim(),
-      area,
-      coords,
-      priceMin,
-      priceMax,
-      atmospheres,
-      facilities,
-      activities,
-      crowdLevel,
-      openHours: { open: openTime, close: closeTime },
-      images: [imageUrl],
-      videoUrl: videoUrl.trim() || undefined,
-      menu: menuItems,
-      ownerName: ownerName || "Pemilik Tempat",
-    };
+    setSubmitting(true);
+    try {
+      if (editingPlace) {
+        const ok = await editPlace(editingPlace.id, {
+          name: name.trim(),
+          category,
+          description: description.trim() || `${name} adalah tempat yang nyaman di area ${area}.`,
+          address: address.trim(),
+          area,
+          coords,
+          priceMin,
+          priceMax,
+          atmospheres,
+          facilities,
+          activities,
+          openHours: { open: openTime, close: closeTime },
+          images: [imageUrl, ...editingPlace.images.slice(1)].filter(Boolean),
+          videoUrl: videoUrl.trim() || undefined,
+          resubmit: editingPlace.verification === "rejected",
+        });
+        if (ok) {
+          toast(
+            editingPlace.verification === "rejected"
+              ? "Perubahan disimpan & diajukan ulang untuk verifikasi!"
+              : "Perubahan tempat berhasil disimpan!",
+            "success"
+          );
+          onClose();
+        }
+        return;
+      }
 
-    submitPlace(payload);
-    toast("Tempat berhasil diajukan! Menunggu verifikasi kurator CocokIn 🎉", "success");
-    onClose();
+      const payload: NewPlaceInput = {
+        name: name.trim(),
+        category,
+        description: description.trim() || `${name} adalah tempat yang nyaman di area ${area}.`,
+        address: address.trim(),
+        area,
+        coords,
+        priceMin,
+        priceMax,
+        atmospheres,
+        facilities,
+        activities,
+        crowdLevel,
+        openHours: { open: openTime, close: closeTime },
+        images: [imageUrl],
+        videoUrl: videoUrl.trim() || undefined,
+        menu: menuItems,
+        ownerName: ownerName || "Pemilik Tempat",
+      };
+
+      const createdId = await submitPlace(payload);
+      if (createdId) {
+        toast("Tempat berhasil diajukan! Menunggu verifikasi kurator CocokIn 🎉", "success");
+        onClose();
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Daftarkan Tempat Baru"
-      subtitle="Jadikan tempatmu mudah ditemukan pengunjung yang tepat"
+      title={isEditing ? "Edit Informasi Tempat" : "Daftarkan Tempat Baru"}
+      subtitle={
+        editingPlace?.verification === "rejected"
+          ? "Perbaiki catatan kurator lalu ajukan ulang verifikasi"
+          : isEditing
+          ? editingPlace?.name
+          : "Jadikan tempatmu mudah ditemukan pengunjung yang tepat"
+      }
       footer={
         <div className="flex gap-2">
           <button
@@ -212,11 +274,18 @@ export function NewPlaceSheet({ open, onClose }: NewPlaceSheetProps) {
           </button>
           <button
             type="button"
+            disabled={submitting}
             onClick={handleSubmit}
-            className="flex-[1.8] flex items-center justify-center gap-1.5 rounded-2xl bg-brand-600 dark:bg-blue-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/30 transition hover:bg-brand-700 dark:hover:bg-blue-700 active:scale-[0.98]"
+            className="flex-[1.8] flex items-center justify-center gap-1.5 rounded-2xl bg-brand-600 dark:bg-blue-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/30 transition hover:bg-brand-700 dark:hover:bg-blue-700 active:scale-[0.98] disabled:opacity-60"
           >
             <CheckCircle2 className="h-4 w-4" />
-            Ajukan Tempat
+            {submitting
+              ? "Menyimpan..."
+              : editingPlace?.verification === "rejected"
+              ? "Simpan & Ajukan Ulang"
+              : isEditing
+              ? "Simpan Perubahan"
+              : "Ajukan Tempat"}
           </button>
         </div>
       }
@@ -493,68 +562,70 @@ export function NewPlaceSheet({ open, onClose }: NewPlaceSheetProps) {
           />
         </section>
 
-        {/* Menu awal */}
-        <section className="space-y-3 rounded-2xl bg-slate-50 dark:bg-[#121319] p-4 ring-1 ring-slate-200 dark:ring-slate-800">
-          <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            <Utensils className="h-3.5 w-3.5 text-brand-600 dark:text-blue-400" />
-            Menu Unggulan Awal
-          </h3>
+        {/* Menu awal (khusus pendaftaran baru; edit menu tersedia di tombol Menu) */}
+        {!isEditing && (
+          <section className="space-y-3 rounded-2xl bg-slate-50 dark:bg-[#121319] p-4 ring-1 ring-slate-200 dark:ring-slate-800">
+            <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <Utensils className="h-3.5 w-3.5 text-brand-600 dark:text-blue-400" />
+              Menu Unggulan Awal
+            </h3>
 
-          <div className="space-y-2">
-            {menuItems.map((m, i) => (
-              <div
-                key={i}
-                className="flex items-center justify-between rounded-xl bg-white dark:bg-[#0c0d12] px-3 py-2 text-xs ring-1 ring-slate-100 dark:ring-slate-800"
-              >
-                <div>
-                  <span className="font-bold text-slate-800 dark:text-white">{m.name}</span>
-                  <span className="ml-1 text-slate-400">({m.group})</span>
+            <div className="space-y-2">
+              {menuItems.map((m, i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between rounded-xl bg-white dark:bg-[#0c0d12] px-3 py-2 text-xs ring-1 ring-slate-100 dark:ring-slate-800"
+                >
+                  <div>
+                    <span className="font-bold text-slate-800 dark:text-white">{m.name}</span>
+                    <span className="ml-1 text-slate-400">({m.group})</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-brand-600 dark:text-blue-400">{formatRupiah(m.price)}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveMenuItem(i)}
+                      className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-brand-600 dark:text-blue-400">{formatRupiah(m.price)}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveMenuItem(i)}
-                    className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
 
-          <div className="grid grid-cols-4 gap-1.5">
-            <input
-              type="text"
-              value={newMenuName}
-              onChange={(e) => setNewMenuName(e.target.value)}
-              placeholder="Nama menu"
-              className="col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c0d12] px-2.5 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-brand-500 dark:focus:border-blue-500"
-            />
-            <input
-              type="text"
-              value={newMenuGroup}
-              onChange={(e) => setNewMenuGroup(e.target.value)}
-              placeholder="Kategori (e.g. Kopi)"
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c0d12] px-2 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-brand-500 dark:focus:border-blue-500"
-            />
-            <input
-              type="number"
-              value={newMenuPrice}
-              onChange={(e) => setNewMenuPrice(e.target.value)}
-              placeholder="Harga (Rp)"
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c0d12] px-2 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-brand-500 dark:focus:border-blue-500"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={handleAddMenuItem}
-            className="flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 dark:bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 dark:hover:bg-blue-700 transition-colors"
-          >
-            <Plus className="h-3.5 w-3.5" /> Tambah Menu
-          </button>
-        </section>
+            <div className="grid grid-cols-4 gap-1.5">
+              <input
+                type="text"
+                value={newMenuName}
+                onChange={(e) => setNewMenuName(e.target.value)}
+                placeholder="Nama menu"
+                className="col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c0d12] px-2.5 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-brand-500 dark:focus:border-blue-500"
+              />
+              <input
+                type="text"
+                value={newMenuGroup}
+                onChange={(e) => setNewMenuGroup(e.target.value)}
+                placeholder="Kategori (e.g. Kopi)"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c0d12] px-2 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-brand-500 dark:focus:border-blue-500"
+              />
+              <input
+                type="number"
+                value={newMenuPrice}
+                onChange={(e) => setNewMenuPrice(e.target.value)}
+                placeholder="Harga (Rp)"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c0d12] px-2 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-brand-500 dark:focus:border-blue-500"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleAddMenuItem}
+              className="flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 dark:bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 dark:hover:bg-blue-700 transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" /> Tambah Menu
+            </button>
+          </section>
+        )}
       </div>
     </BottomSheet>
   );

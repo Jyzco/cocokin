@@ -5,10 +5,13 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_PREFERENCE, USER_LOCATION } from "@/lib/constants";
 import { SEED_PLACES } from "@/lib/mock-data";
 import type {
+  AccountRole,
+  AuthUser,
   Coordinates,
   CrowdLevel,
   MenuItem,
   Place,
+  PlaceUpdateInput,
   SortOption,
   UserPreference,
   UserRole,
@@ -55,63 +58,14 @@ export interface AppSettings {
   offlineCache: boolean;
 }
 
-interface AppState {
-  places: Place[];
-  preferences: UserPreference;
-  searchQuery: string;
-  sort: SortOption;
-  userLocation: Coordinates & { label: string };
-  favorites: string[];
-  plans: VisitPlan[];
-  role: UserRole;
-  ownerName: string;
-  profile: UserProfile;
-  settings: AppSettings;
-  hasHydrated: boolean;
-  isSyncing: boolean;
-
-  // Profile & Settings
-  updateProfile: (patch: Partial<UserProfile>) => void;
-  updateSettings: (patch: Partial<AppSettings>) => void;
-  toggleTheme: () => void;
-
-  // Location
-  setUserLocation: (location: Coordinates & { label: string }) => void;
-
-  // Preferences / discovery
-  setPreferences: (patch: Partial<UserPreference>) => void;
-  resetPreferences: () => void;
-  setSearchQuery: (q: string) => void;
-  setSort: (s: SortOption) => void;
-
-  // Backend Sync
-  syncFromBackend: () => Promise<void>;
-
-  // Favorites & plans
-  toggleFavorite: (placeId: string) => boolean;
-  addPlan: (plan: Omit<VisitPlan, "id" | "createdAt">) => string;
-  updatePlan: (id: string, patch: Partial<Omit<VisitPlan, "id" | "placeId">>) => void;
-  removePlan: (id: string) => void;
-
-  // Owner & admin
-  setRole: (role: UserRole) => void;
-  setOwnerName: (name: string) => void;
-  submitPlace: (input: NewPlaceInput) => string;
-  verifyPlace: (id: string) => void;
-  rejectPlace: (id: string, reason: string) => void;
-  updateCrowd: (id: string, level: CrowdLevel) => void;
-  updateMenu: (id: string, menu: MenuItem[]) => void;
-  deletePlace: (id: string) => void;
-
-  resetDemo: () => void;
-  _setHydrated: (v: boolean) => void;
-}
+export const DEFAULT_AVATAR_URL =
+  "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80";
 
 const DEFAULT_PROFILE: UserProfile = {
   name: "Budi Santoso",
-  email: "budi.santoso@cocokin.id",
+  email: "budi@cocokin.id",
   phone: "+62 812-9876-5432",
-  avatarUrl: "https://lh3.googleusercontent.com/aida-public/AB6AXuDMC8fvr3fNCybRYdiQ3XTIWE1OBE7x8Z_Tsbc_rWoBWKWfEwJWuHp-9EUEp21olN2yxIL4G2fdmpCVy2qzEfZB7sb1CSthRhlC-Qe7I3sMjbNTWmNdO_HmEUYgXYGbuAgo0OzTsNC1DV3EMiswc9n9yIbvdA6cnxalw5Q6O2xjhagtlCxFwwqj7cjSEzu8wgCgTl8Hqqx9dIbci2HCWqGNkOFkPJaQVE1zx3qefHSIbVSW4JClfnnT",
+  avatarUrl: DEFAULT_AVATAR_URL,
   bio: "Penikmat kopi manual brew & tempat tenang untuk WFC di Jaksel.",
   badge: "CocokIn Pro Explorer",
   joinedDate: "Maret 2024",
@@ -129,6 +83,87 @@ const DEFAULT_SETTINGS: AppSettings = {
   offlineCache: true,
 };
 
+function notifyError(err: unknown, fallback: string) {
+  const msg = err instanceof Error && err.message ? err.message : fallback;
+  useToast.getState().show(msg, "error");
+}
+
+function userToProfile(user: AuthUser): UserProfile {
+  return {
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    avatarUrl: user.avatarUrl || DEFAULT_AVATAR_URL,
+    bio: user.bio,
+    badge: user.badge,
+    joinedDate: user.joinedDate,
+  };
+}
+
+interface AppState {
+  places: Place[];
+  preferences: UserPreference;
+  searchQuery: string;
+  sort: SortOption;
+  userLocation: Coordinates & { label: string };
+  favorites: string[];
+  plans: VisitPlan[];
+  role: UserRole;
+  ownerName: string;
+  profile: UserProfile;
+  settings: AppSettings;
+  authUser: AuthUser | null;
+  authChecked: boolean;
+  hasHydrated: boolean;
+  isSyncing: boolean;
+
+  // Auth
+  fetchAuth: () => Promise<AuthUser | null>;
+  login: (email: string, password: string) => Promise<boolean>;
+  loginDemo: (demoRole: AccountRole) => Promise<boolean>;
+  register: (input: { name: string; email: string; password: string; role: "user" | "owner" }) => Promise<boolean>;
+  logout: () => Promise<void>;
+
+  // Profile & Settings
+  updateProfile: (patch: Partial<UserProfile>) => void;
+  saveProfile: (patch: Partial<UserProfile>) => Promise<boolean>;
+  updateSettings: (patch: Partial<AppSettings>) => void;
+  toggleTheme: () => void;
+
+  // Location
+  setUserLocation: (location: Coordinates & { label: string }) => void;
+
+  // Preferences / discovery
+  setPreferences: (patch: Partial<UserPreference>) => void;
+  resetPreferences: () => void;
+  setSearchQuery: (q: string) => void;
+  setSort: (s: SortOption) => void;
+
+  // Backend Sync
+  syncFromBackend: () => Promise<void>;
+  applyUpdatedPlace: (place: Place) => void;
+
+  // Favorites & plans
+  toggleFavorite: (placeId: string) => boolean;
+  addPlan: (plan: Omit<VisitPlan, "id" | "createdAt">) => string;
+  updatePlan: (id: string, patch: Partial<Omit<VisitPlan, "id" | "placeId">>) => void;
+  removePlan: (id: string) => void;
+
+  // Owner & admin
+  setRole: (role: UserRole) => void;
+  setOwnerName: (name: string) => void;
+  submitPlace: (input: NewPlaceInput) => Promise<string | null>;
+  editPlace: (id: string, patch: PlaceUpdateInput) => Promise<boolean>;
+  verifyPlace: (id: string) => Promise<boolean>;
+  rejectPlace: (id: string, reason: string) => Promise<boolean>;
+  updateCrowd: (id: string, level: CrowdLevel) => Promise<boolean>;
+  updateMenu: (id: string, menu: MenuItem[]) => Promise<boolean>;
+  deletePlace: (id: string) => Promise<boolean>;
+
+  resetDemo: () => Promise<boolean>;
+  _setHydrated: (v: boolean) => void;
+}
+
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
@@ -143,10 +178,124 @@ export const useAppStore = create<AppState>()(
       ownerName: "Budi Santoso",
       profile: DEFAULT_PROFILE,
       settings: DEFAULT_SETTINGS,
+      authUser: null,
+      authChecked: false,
       hasHydrated: false,
       isSyncing: false,
 
+      fetchAuth: async () => {
+        try {
+          const user = await apiClient.getMe();
+          if (user) {
+            set({
+              authUser: user,
+              authChecked: true,
+              profile: userToProfile(user),
+              ownerName: user.name,
+              role: user.role === "admin" ? "admin" : "owner",
+            });
+          } else {
+            set({ authUser: null, authChecked: true });
+          }
+          return user;
+        } catch {
+          set({ authChecked: true });
+          return null;
+        }
+      },
+
+      login: async (email, password) => {
+        try {
+          const user = await apiClient.login(email, password);
+          set({
+            authUser: user,
+            authChecked: true,
+            profile: userToProfile(user),
+            ownerName: user.name,
+            role: user.role === "admin" ? "admin" : "owner",
+          });
+          await get().syncFromBackend();
+          return true;
+        } catch (err) {
+          notifyError(err, "Gagal masuk ke akun");
+          return false;
+        }
+      },
+
+      loginDemo: async (demoRole) => {
+        try {
+          const user = await apiClient.loginDemo(demoRole);
+          set({
+            authUser: user,
+            authChecked: true,
+            profile: userToProfile(user),
+            ownerName: user.name,
+            role: user.role === "admin" ? "admin" : "owner",
+          });
+          await get().syncFromBackend();
+          return true;
+        } catch (err) {
+          notifyError(err, "Gagal masuk ke akun demo");
+          return false;
+        }
+      },
+
+      register: async (input) => {
+        try {
+          const user = await apiClient.register(input);
+          set({
+            authUser: user,
+            authChecked: true,
+            profile: userToProfile(user),
+            ownerName: user.name,
+            role: user.role === "admin" ? "admin" : "owner",
+          });
+          await get().syncFromBackend();
+          return true;
+        } catch (err) {
+          notifyError(err, "Gagal mendaftar akun");
+          return false;
+        }
+      },
+
+      logout: async () => {
+        try {
+          await apiClient.logout();
+        } catch {
+          // ignore
+        }
+        set({ authUser: null, authChecked: true });
+        await get().syncFromBackend();
+      },
+
       updateProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
+
+      saveProfile: async (patch) => {
+        const prevProfile = get().profile;
+        const prevAuth = get().authUser;
+        set((s) => ({ profile: { ...s.profile, ...patch } }));
+        if (!prevAuth) return true;
+
+        try {
+          const updated = await apiClient.updateProfile({
+            name: patch.name,
+            phone: patch.phone,
+            bio: patch.bio,
+            avatarUrl: patch.avatarUrl,
+          });
+          set({
+            authUser: updated,
+            profile: userToProfile(updated),
+            ownerName: updated.name,
+          });
+          return true;
+        } catch (err) {
+          set({ profile: prevProfile, authUser: prevAuth });
+          notifyError(err, "Gagal menyimpan profil");
+          return false;
+        }
+      },
+
       updateSettings: (patch) => {
         set((s) => {
           const next = { ...s.settings, ...patch };
@@ -160,6 +309,7 @@ export const useAppStore = create<AppState>()(
           return { settings: next };
         });
       },
+
       toggleTheme: () => {
         const current = get().settings.theme;
         const next = current === "dark" ? "light" : "dark";
@@ -176,62 +326,90 @@ export const useAppStore = create<AppState>()(
       syncFromBackend: async () => {
         try {
           set({ isSyncing: true });
-          const [backendPlaces, backendFavorites, backendPlans] = await Promise.all([
+          const [authUser, backendPlaces, backendFavorites, backendPlans] = await Promise.all([
+            apiClient.getMe().catch(() => null),
             apiClient.getPlaces({ all: true }).catch(() => null),
             apiClient.getFavorites().catch(() => null),
             apiClient.getPlans().catch(() => null),
           ]);
 
           set((s) => ({
+            authUser,
+            authChecked: true,
+            ...(authUser
+              ? {
+                  profile: userToProfile(authUser),
+                  ownerName: authUser.name,
+                }
+              : {}),
             places: backendPlaces && backendPlaces.length > 0 ? backendPlaces : s.places,
-            favorites: backendFavorites ? backendFavorites : s.favorites,
-            plans: backendPlans ? backendPlans : s.plans,
+            favorites: backendFavorites !== null ? backendFavorites : s.favorites,
+            plans: backendPlans !== null ? backendPlans : s.plans,
             isSyncing: false,
           }));
         } catch {
-          set({ isSyncing: false });
+          set({ isSyncing: false, authChecked: true });
         }
       },
 
-      toggleFavorite: (placeId) => {
-        const isFav = get().favorites.includes(placeId);
+      applyUpdatedPlace: (updated) => {
         set((s) => ({
-          favorites: isFav ? s.favorites.filter((id) => id !== placeId) : [placeId, ...s.favorites],
+          places: s.places.map((p) => (p.id === updated.id ? updated : p)),
         }));
+      },
 
-        // Persist to SQL backend
-        apiClient.toggleFavorite(placeId).catch(() => {});
+      toggleFavorite: (placeId) => {
+        const prev = get().favorites;
+        const isFav = prev.includes(placeId);
+        set({
+          favorites: isFav ? prev.filter((id) => id !== placeId) : [placeId, ...prev],
+        });
+
+        apiClient.toggleFavorite(placeId).catch((err) => {
+          set({ favorites: prev });
+          notifyError(err, "Gagal memperbarui favorit");
+        });
         return !isFav;
       },
 
       addPlan: (plan) => {
+        const prev = get().plans;
         const id = uid("plan");
         const newPlan = { ...plan, id, createdAt: now() };
-        set((s) => ({ plans: [...s.plans, newPlan] }));
+        set({ plans: [...prev, newPlan] });
 
-        // Persist to SQL backend
-        apiClient.createPlan(newPlan).catch(() => {});
+        apiClient.createPlan(newPlan).catch((err) => {
+          set({ plans: prev });
+          notifyError(err, "Gagal menyimpan rencana kunjungan");
+        });
         return id;
       },
 
       updatePlan: (id, patch) => {
-        set((s) => ({ plans: s.plans.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
-        // Persist to SQL backend
-        apiClient.updatePlan(id, patch).catch(() => {});
+        const prev = get().plans;
+        set({ plans: prev.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
+        apiClient.updatePlan(id, patch).catch((err) => {
+          set({ plans: prev });
+          notifyError(err, "Gagal memperbarui rencana kunjungan");
+        });
       },
 
       removePlan: (id) => {
-        set((s) => ({ plans: s.plans.filter((p) => p.id !== id) }));
-        // Persist to SQL backend
-        apiClient.deletePlan(id).catch(() => {});
+        const prev = get().plans;
+        set({ plans: prev.filter((p) => p.id !== id) });
+        apiClient.deletePlan(id).catch((err) => {
+          set({ plans: prev });
+          notifyError(err, "Gagal menghapus rencana kunjungan");
+        });
       },
 
       setRole: (role) => set({ role }),
       setOwnerName: (ownerName) => set({ ownerName }),
 
-      submitPlace: (input) => {
+      submitPlace: async (input) => {
         const id = uid("p");
-        const place: Place = {
+        const prev = get().places;
+        const optimistic: Place = {
           ...input,
           id,
           budgetLevel: budgetLevelFromPrice(input.priceMax),
@@ -242,94 +420,178 @@ export const useAppStore = create<AppState>()(
           verification: "pending",
           submittedAt: now(),
         };
-        set((s) => ({ places: [place, ...s.places] }));
+        set({ places: [optimistic, ...prev] });
 
-        // Persist to SQL backend
-        apiClient.createPlace({ ...input, id } as NewPlaceInput).catch(() => {});
-        return id;
+        try {
+          const saved = await apiClient.createPlace({ ...input, id });
+          set((s) => ({
+            places: s.places.map((p) => (p.id === id ? saved : p)),
+          }));
+          return saved.id;
+        } catch (err) {
+          set({ places: prev });
+          notifyError(err, "Gagal mendaftarkan tempat baru");
+          return null;
+        }
       },
 
-      verifyPlace: (id) => {
-        set((s) => ({
-          places: s.places.map((p) =>
+      editPlace: async (id, patch) => {
+        const prev = get().places;
+        try {
+          const updated = await apiClient.updatePlace(id, patch);
+          set((s) => ({
+            places: s.places.map((p) => (p.id === id ? updated : p)),
+          }));
+          return true;
+        } catch (err) {
+          set({ places: prev });
+          notifyError(err, "Gagal menyimpan perubahan tempat");
+          return false;
+        }
+      },
+
+      verifyPlace: async (id) => {
+        const prev = get().places;
+        set({
+          places: prev.map((p) =>
+            p.id === id ? { ...p, verification: "verified", verifiedAt: now(), rejectionReason: undefined } : p
+          ),
+        });
+        try {
+          const updated = await apiClient.verifyPlace(id, "verify");
+          set((s) => ({ places: s.places.map((p) => (p.id === id ? updated : p)) }));
+          return true;
+        } catch (err) {
+          set({ places: prev });
+          notifyError(err, "Gagal memverifikasi tempat");
+          return false;
+        }
+      },
+
+      rejectPlace: async (id, reason) => {
+        const prev = get().places;
+        set({
+          places: prev.map((p) => (p.id === id ? { ...p, verification: "rejected", rejectionReason: reason } : p)),
+        });
+        try {
+          const updated = await apiClient.verifyPlace(id, "reject", reason);
+          set((s) => ({ places: s.places.map((p) => (p.id === id ? updated : p)) }));
+          return true;
+        } catch (err) {
+          set({ places: prev });
+          notifyError(err, "Gagal menolak tempat");
+          return false;
+        }
+      },
+
+      updateCrowd: async (id, level) => {
+        const prev = get().places;
+        set({
+          places: prev.map((p) => (p.id === id ? { ...p, crowdLevel: level, crowdUpdatedAt: now() } : p)),
+        });
+        try {
+          const updated = await apiClient.updateCrowd(id, level);
+          set((s) => ({ places: s.places.map((p) => (p.id === id ? updated : p)) }));
+          return true;
+        } catch (err) {
+          set({ places: prev });
+          notifyError(err, "Gagal memperbarui status keramaian");
+          return false;
+        }
+      },
+
+      updateMenu: async (id, menu) => {
+        const prev = get().places;
+        const prices = menu.map((m) => m.price);
+        const computedMin = prices.length > 0 ? Math.min(...prices) : undefined;
+        const computedMax = prices.length > 0 ? Math.max(...prices) : undefined;
+
+        set({
+          places: prev.map((p) =>
             p.id === id
-              ? { ...p, verification: "verified", verifiedAt: now(), rejectionReason: undefined }
+              ? {
+                  ...p,
+                  menu,
+                  menuUpdatedAt: now(),
+                  ...(computedMin !== undefined && computedMax !== undefined
+                    ? {
+                        priceMin: computedMin,
+                        priceMax: computedMax,
+                        budgetLevel: budgetLevelFromPrice(computedMax),
+                      }
+                    : {}),
+                }
               : p
           ),
-        }));
-        // Persist to SQL backend
-        apiClient.verifyPlace(id, "verify").catch(() => {});
-      },
-
-      rejectPlace: (id, reason) => {
-        set((s) => ({
-          places: s.places.map((p) =>
-            p.id === id ? { ...p, verification: "rejected", rejectionReason: reason } : p
-          ),
-        }));
-        // Persist to SQL backend
-        apiClient.verifyPlace(id, "reject", reason).catch(() => {});
-      },
-
-      updateCrowd: (id, level) => {
-        set((s) => ({
-          places: s.places.map((p) =>
-            p.id === id ? { ...p, crowdLevel: level, crowdUpdatedAt: now() } : p
-          ),
-        }));
-        // Persist to SQL backend
-        apiClient.updateCrowd(id, level).catch(() => {});
-      },
-
-      updateMenu: (id, menu) => {
-        set((s) => ({
-          places: s.places.map((p) => (p.id === id ? { ...p, menu, menuUpdatedAt: now() } : p)),
-        }));
-        // Persist to SQL backend
-        apiClient.updateMenu(id, menu).catch(() => {});
-      },
-
-      deletePlace: (id) => {
-        set((s) => ({
-          places: s.places.filter((p) => p.id !== id),
-          favorites: s.favorites.filter((f) => f !== id),
-          plans: s.plans.filter((pl) => pl.placeId !== id),
-        }));
-        // Persist to SQL backend
-        apiClient.deletePlace(id).catch(() => {});
-      },
-
-      resetDemo: () => {
-        set({
-          places: SEED_PLACES,
-          preferences: DEFAULT_PREFERENCE,
-          searchQuery: "",
-          sort: "match",
-          userLocation: USER_LOCATION,
-          favorites: [],
-          plans: [],
         });
-        // Reset SQL database
-        apiClient.resetDatabase().catch(() => {});
+
+        try {
+          const updated = await apiClient.updateMenu(id, menu);
+          set((s) => ({ places: s.places.map((p) => (p.id === id ? updated : p)) }));
+          return true;
+        } catch (err) {
+          set({ places: prev });
+          notifyError(err, "Gagal memperbarui menu");
+          return false;
+        }
+      },
+
+      deletePlace: async (id) => {
+        const prevPlaces = get().places;
+        const prevFavs = get().favorites;
+        const prevPlans = get().plans;
+        set({
+          places: prevPlaces.filter((p) => p.id !== id),
+          favorites: prevFavs.filter((f) => f !== id),
+          plans: prevPlans.filter((pl) => pl.placeId !== id),
+        });
+        try {
+          await apiClient.deletePlace(id);
+          return true;
+        } catch (err) {
+          set({ places: prevPlaces, favorites: prevFavs, plans: prevPlans });
+          notifyError(err, "Gagal menghapus tempat");
+          return false;
+        }
+      },
+
+      resetDemo: async () => {
+        try {
+          await apiClient.resetDatabase();
+          set({
+            places: SEED_PLACES,
+            preferences: DEFAULT_PREFERENCE,
+            searchQuery: "",
+            sort: "match",
+            userLocation: USER_LOCATION,
+            favorites: [],
+            plans: [],
+          });
+          await get().syncFromBackend();
+          return true;
+        } catch (err) {
+          notifyError(err, "Gagal mereset database demo (harus masuk sebagai Admin)");
+          return false;
+        }
       },
 
       _setHydrated: (hasHydrated) => set({ hasHydrated }),
     }),
     {
       name: "cocokin-store",
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
-      partialize: ({ hasHydrated: _h, isSyncing: _s, ...rest }) => {
+      partialize: ({ hasHydrated: _h, isSyncing: _s, authChecked: _a, ...rest }) => {
         void _h;
         void _s;
+        void _a;
         return Object.fromEntries(
           Object.entries(rest).filter(([, v]) => typeof v !== "function")
         ) as Partial<AppState>;
       },
       onRehydrateStorage: () => (state) => {
         state?._setHydrated(true);
-        // Automatically sync from SQL backend on rehydrate
         state?.syncFromBackend().catch(() => {});
       },
     }

@@ -1,10 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionUser } from "@/server/auth";
 import { PlaceRepository } from "@/server/db/repository";
 
 export const runtime = "nodejs";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: "Harap masuk sebagai Admin Kurator untuk memverifikasi tempat" },
+        { status: 401 }
+      );
+    }
+    if (session.role !== "admin") {
+      return NextResponse.json(
+        { success: false, error: "Aksi ini khusus untuk Admin Kurator" },
+        { status: 403 }
+      );
+    }
+
     const { id } = await params;
     const body = await req.json();
     const action = body.action as "verify" | "reject";

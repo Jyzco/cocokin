@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionUser } from "@/server/auth";
 import { FavoriteRepository } from "@/server/db/repository";
 
 export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
   try {
+    const session = await getSessionUser();
     const { searchParams } = new URL(req.url);
-    const userId = searchParams.get("userId") || "default_user";
+    const userId = session?.id || searchParams.get("userId") || "default_user";
     const favorites = FavoriteRepository.getFavorites(userId);
 
     return NextResponse.json({ success: true, count: favorites.length, data: favorites });
@@ -18,9 +20,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const session = await getSessionUser();
     const body = await req.json();
     const placeId = body.placeId as string;
-    const userId = (body.userId as string) || "default_user";
+    const userId = session?.id || (body.userId as string) || "default_user";
 
     if (!placeId) {
       return NextResponse.json(

@@ -94,3 +94,30 @@ CREATE TABLE IF NOT EXISTS visit_plans (
 );
 CREATE INDEX IF NOT EXISTS idx_plans_user ON visit_plans(user_id);
 CREATE INDEX IF NOT EXISTS idx_plans_date ON visit_plans(visit_date);
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user', 'owner', 'admin')),
+  phone TEXT NOT NULL DEFAULT '',
+  bio TEXT NOT NULL DEFAULT '',
+  avatar_url TEXT NOT NULL DEFAULT '',
+  badge TEXT NOT NULL DEFAULT 'CocokIn Explorer',
+  joined_date TEXT NOT NULL DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id TEXT PRIMARY KEY,
+  place_id TEXT NOT NULL REFERENCES places(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  user_name TEXT NOT NULL,
+  user_avatar TEXT,
+  rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+  comment TEXT NOT NULL,
+  visit_type TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_place ON reviews(place_id);

@@ -7,6 +7,7 @@ import { FilterSheet } from "@/components/explore/FilterSheet";
 import { PlaceCard } from "@/components/explore/PlaceCard";
 import { EmptyState } from "@/components/explore/EmptyState";
 import { LocationModal } from "@/components/explore/LocationModal";
+import { SmartImage } from "@/components/ui/SmartImage";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import {
   DEFAULT_PREFERENCE,
@@ -35,7 +36,17 @@ export default function ExplorePage() {
   const setSearchQuery = useAppStore((s) => s.setSearchQuery);
   const setSort = useAppStore((s) => s.setSort);
   const profile = useAppStore((s) => s.profile);
+  const favorites = useAppStore((s) => s.favorites);
+  const crowdAlerts = useAppStore((s) => s.settings?.notifications?.crowdAlerts ?? true);
   const toast = useToast((s) => s.show);
+
+  const quietFavorite = useMemo(
+    () =>
+      crowdAlerts
+        ? places.find((p) => favorites.includes(p.id) && p.crowdLevel === "low" && p.verification === "verified")
+        : undefined,
+    [crowdAlerts, places, favorites]
+  );
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterKey, setFilterKey] = useState(0);
@@ -112,7 +123,7 @@ export default function ExplorePage() {
               title="Akun & Pengaturan"
               className="relative w-8 h-8 rounded-full overflow-hidden ring-1 ring-slate-200 dark:ring-white/15 hover:ring-blue-500 transition-all shadow-2xs shrink-0 active:scale-90"
             >
-              <img
+              <SmartImage
                 src={profile.avatarUrl}
                 alt={profile.name}
                 className="w-full h-full object-cover"
@@ -223,6 +234,21 @@ export default function ExplorePage() {
 
       {/* ------------------------------ Feed Content ------------------------------ */}
       <main className="px-4 mt-4 space-y-3.5 flex-1">
+        {quietFavorite && (
+          <Link
+            href={`/place/${quietFavorite.id}`}
+            className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200/70 dark:border-emerald-800/50 bg-emerald-50/80 dark:bg-emerald-950/30 px-3.5 py-2.5 text-xs transition-colors hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span className="text-emerald-900 dark:text-emerald-200 truncate">
+                Favoritmu <strong>{quietFavorite.name}</strong> sedang sepi sekarang
+              </span>
+            </div>
+            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0">Lihat →</span>
+          </Link>
+        )}
+
         {/* Results Count & Sort Dropdown */}
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 tracking-tight">

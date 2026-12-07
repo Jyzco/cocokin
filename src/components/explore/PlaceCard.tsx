@@ -11,6 +11,7 @@ import { useAppStore, useToast } from "@/store/app-store";
 export function PlaceCard({ match, rank }: { match: MatchResult; rank: number }) {
   const { place, score, distanceKm, matchedAtmospheres } = match;
   const isFav = useAppStore((s) => s.favorites.includes(place.id));
+  const distanceUnit = useAppStore((s) => s.settings?.distanceUnit ?? "km");
   const toggleFavorite = useAppStore((s) => s.toggleFavorite);
   const toast = useToast((s) => s.show);
   const open = isOpenNow(place.openHours);
@@ -111,7 +112,7 @@ export function PlaceCard({ match, rank }: { match: MatchResult; rank: number })
 
           {/* Row 2: Subtitle (Category • Area • Distance) */}
           <p className="text-xs text-slate-500 dark:text-slate-400 truncate tracking-tight font-normal">
-            {labelOf.category(place.category)} • {place.area} • <span className="tabular-nums font-medium text-slate-600 dark:text-slate-300">{formatDistance(distanceKm)}</span>
+            {labelOf.category(place.category)} • {place.area} • <span className="tabular-nums font-medium text-slate-600 dark:text-slate-300">{formatDistance(distanceKm, distanceUnit)}</span>
           </p>
 
           {/* Row 3: Price & Top Atmosphere Highlights */}

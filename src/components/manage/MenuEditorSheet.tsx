@@ -21,6 +21,7 @@ export function MenuEditorSheet({ open, onClose, place }: MenuEditorSheetProps) 
   const [newItemName, setNewItemName] = useState("");
   const [newItemPrice, setNewItemPrice] = useState("");
   const [newItemGroup, setNewItemGroup] = useState("Kopi");
+  const [saving, setSaving] = useState(false);
 
   const handleAddItem = (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,10 +43,14 @@ export function MenuEditorSheet({ open, onClose, place }: MenuEditorSheetProps) 
     setMenu((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleSave = () => {
-    updateMenu(place.id, menu);
-    toast("Menu & harga berhasil diperbarui", "success");
-    onClose();
+  const handleSave = async () => {
+    setSaving(true);
+    const ok = await updateMenu(place.id, menu);
+    setSaving(false);
+    if (ok) {
+      toast("Menu & harga berhasil diperbarui", "success");
+      onClose();
+    }
   };
 
   return (
@@ -65,11 +70,12 @@ export function MenuEditorSheet({ open, onClose, place }: MenuEditorSheetProps) 
           </button>
           <button
             type="button"
+            disabled={saving}
             onClick={handleSave}
-            className="flex-[1.5] flex items-center justify-center gap-1.5 rounded-2xl bg-brand-600 dark:bg-blue-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/30 transition hover:bg-brand-700 dark:hover:bg-blue-700 active:scale-[0.98]"
+            className="flex-[1.5] flex items-center justify-center gap-1.5 rounded-2xl bg-brand-600 dark:bg-blue-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/30 transition hover:bg-brand-700 dark:hover:bg-blue-700 active:scale-[0.98] disabled:opacity-60"
           >
             <Check className="h-4 w-4" />
-            Simpan Perubahan
+            {saving ? "Menyimpan..." : "Simpan Perubahan"}
           </button>
         </div>
       }

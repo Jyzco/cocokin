@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionUser } from "@/server/auth";
 import { PlaceRepository } from "@/server/db/repository";
 import type { Category, VerificationStatus } from "@/lib/types";
 
@@ -30,6 +31,20 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: "Harap masuk sebagai Pemilik atau Admin untuk mendaftarkan tempat" },
+        { status: 401 }
+      );
+    }
+    if (session.role !== "owner" && session.role !== "admin") {
+      return NextResponse.json(
+        { success: false, error: "Hanya akun Pemilik Tempat atau Admin yang dapat mendaftarkan tempat" },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
     if (!body.name || !body.category || !body.coords) {
       return NextResponse.json(
@@ -38,16 +53,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const priceMin = Math.max(0, Number(body.priceMin ?? 0));
+    const priceMax = Math.max(priceMin, Number(body.priceMax ?? 0));
+
     const newPlace = PlaceRepository.createPlace({
       id: body.id || `p_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      name: body.name,
+      name: String(body.name).trim(),
       category: body.category,
-      description: body.description || "",
-      address: body.address || "",
+      description: String(body.description || "").trim(),
+      address: String(body.address || "").trim(),
       area: body.area || "Jakarta Selatan",
       coords: body.coords,
-      priceMin: body.priceMin ?? 0,
-      priceMax: body.priceMax ?? 0,
+      priceMin,
+      priceMax,
       atmospheres: body.atmospheres || [],
       facilities: body.facilities || [],
       activities: body.activities || [],
@@ -56,7 +74,7 @@ export async function POST(req: NextRequest) {
       images: body.images || [],
       videoUrl: body.videoUrl,
       menu: body.menu || [],
-      ownerName: body.ownerName,
+      ownerName: body.ownerName || session.name,
     });
 
     return NextResponse.json({ success: true, data: newPlace }, { status: 201 });

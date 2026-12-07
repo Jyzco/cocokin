@@ -46,6 +46,7 @@ function buildGoogleCalendarUrl(plan: VisitPlan, place: Place): string {
 
 export function PlanCard({ plan, place, onEdit, onDelete }: PlanCardProps) {
   const userLocation = useAppStore((s) => s.userLocation);
+  const distanceUnit = useAppStore((s) => s.settings?.distanceUnit ?? "km");
   const todayKey = toDateKey(new Date());
   const isPast = plan.date < todayKey;
   const isToday = plan.date === todayKey;
@@ -126,7 +127,7 @@ export function PlanCard({ plan, place, onEdit, onDelete }: PlanCardProps) {
               {place.name}
             </Link>
             <span className="text-[11px] text-[#747687] dark:text-slate-400 font-semibold tabular-nums shrink-0">
-              {formatDistance(distanceKm)}
+              {formatDistance(distanceKm, distanceUnit)}
             </span>
           </div>
 

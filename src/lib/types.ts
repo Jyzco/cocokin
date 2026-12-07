@@ -120,6 +120,58 @@ export interface VisitPlan {
 
 export type UserRole = "owner" | "admin";
 
+export type AccountRole = "user" | "owner" | "admin";
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: AccountRole;
+  phone: string;
+  bio: string;
+  avatarUrl: string;
+  badge: string;
+  joinedDate: string;
+}
+
+export interface Review {
+  id: string;
+  placeId: string;
+  userId: string;
+  userName: string;
+  userAvatar?: string;
+  rating: number;
+  comment: string;
+  visitType?: string;
+  createdAt: string;
+}
+
+export interface PlaceStats {
+  favoritesCount: number;
+  plansCount: number;
+  reviewsCount: number;
+  averageRating: number;
+  menuCount: number;
+}
+
+export interface PlaceUpdateInput {
+  name?: string;
+  category?: Category;
+  description?: string;
+  address?: string;
+  area?: string;
+  coords?: Coordinates;
+  priceMin?: number;
+  priceMax?: number;
+  atmospheres?: Atmosphere[];
+  facilities?: Facility[];
+  activities?: Activity[];
+  openHours?: OpenHours;
+  images?: string[];
+  videoUrl?: string;
+  resubmit?: boolean;
+}
+
 export type SortOption = "match" | "distance" | "price" | "rating";
 
 /** Breakdown of the suitability score, per criterion. */

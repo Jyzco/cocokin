@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionUser } from "@/server/auth";
 import { PlanRepository } from "@/server/db/repository";
 
 export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
   try {
+    const session = await getSessionUser();
     const { searchParams } = new URL(req.url);
-    const userId = searchParams.get("userId") || "default_user";
+    const userId = session?.id || searchParams.get("userId") || "default_user";
     const plans = PlanRepository.getPlans(userId);
 
     return NextResponse.json({ success: true, count: plans.length, data: plans });
@@ -18,8 +20,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const session = await getSessionUser();
     const body = await req.json();
-    const userId = (body.userId as string) || "default_user";
+    const userId = session?.id || (body.userId as string) || "default_user";
 
     if (!body.placeId || !body.date || !body.time) {
       return NextResponse.json(

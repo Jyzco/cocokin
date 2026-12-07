@@ -2,22 +2,25 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { MenuEditorSheet } from "@/components/manage/MenuEditorSheet";
 import { NewPlaceSheet } from "@/components/manage/NewPlaceSheet";
+import { PlaceStatsSheet } from "@/components/manage/PlaceStatsSheet";
 import { SmartImage } from "@/components/ui/SmartImage";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { CROWD_META, labelOf } from "@/lib/constants";
 import type { CrowdLevel, Place } from "@/lib/types";
-import { cn, formatPriceRange, timeAgo } from "@/lib/utils";
-import { useAppStore, useToast } from "@/store/app-store";
+import { cn, timeAgo } from "@/lib/utils";
+import { DEFAULT_AVATAR_URL, useAppStore, useToast } from "@/store/app-store";
 
 export default function ManagePage() {
   const places = useAppStore((s) => s.places);
   const role = useAppStore((s) => s.role);
   const setRole = useAppStore((s) => s.setRole);
   const ownerName = useAppStore((s) => s.ownerName);
-  const setOwnerName = useAppStore((s) => s.setOwnerName);
+  const authUser = useAppStore((s) => s.authUser);
+  const profile = useAppStore((s) => s.profile);
+  const loginDemo = useAppStore((s) => s.loginDemo);
 
   const verifyPlace = useAppStore((s) => s.verifyPlace);
   const rejectPlace = useAppStore((s) => s.rejectPlace);
@@ -28,67 +31,71 @@ export default function ManagePage() {
 
   // Sheets
   const [newPlaceOpen, setNewPlaceOpen] = useState(false);
+  const [editingPlace, setEditingPlace] = useState<Place | null>(null);
   const [menuEditorPlace, setMenuEditorPlace] = useState<Place | null>(null);
+  const [statsPlace, setStatsPlace] = useState<Place | null>(null);
 
   // Owner view filter
   const [showAllPlacesInDemo, setShowAllPlacesInDemo] = useState(false);
-  const [editingOwnerName, setEditingOwnerName] = useState(false);
-  const [nameInput, setNameInput] = useState(ownerName);
 
   // Admin view rejection state
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
 
-  const pendingPlaces = useMemo(() => {
-    return places.filter((p) => p.verification === "pending");
-  }, [places]);
+  const canManagePlaces = Boolean(authUser && (authUser.role === "owner" || authUser.role === "admin"));
+  const canModerate = Boolean(authUser && authUser.role === "admin");
 
-  const verifiedPlaces = useMemo(() => {
-    return places.filter((p) => p.verification === "verified");
-  }, [places]);
+  const pendingPlaces = useMemo(() => places.filter((p) => p.verification === "pending"), [places]);
+  const verifiedPlaces = useMemo(() => places.filter((p) => p.verification === "verified"), [places]);
 
   const myPlaces = useMemo(() => {
     if (showAllPlacesInDemo) return places;
+    const activeName = authUser?.name || ownerName;
     return places.filter(
       (p) =>
-        p.ownerName === ownerName ||
+        p.ownerName === activeName ||
         p.ownerName === "Budi Santoso" ||
         p.ownerName === "Rina Kartika" ||
         p.ownerName === "Dimas Prasetyo" ||
         p.verification === "pending"
     );
-  }, [places, ownerName, showAllPlacesInDemo]);
+  }, [places, ownerName, authUser?.name, showAllPlacesInDemo]);
 
-  const handleSaveOwnerName = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (nameInput.trim()) {
-      setOwnerName(nameInput.trim());
-      setEditingOwnerName(false);
-      toast("Nama pemilik diperbarui", "success");
+  const handleCrowdChange = async (placeId: string, level: CrowdLevel) => {
+    const ok = await updateCrowd(placeId, level);
+    if (ok) {
+      toast(`Status keramaian diperbarui: ${CROWD_META[level].label}`, "success");
     }
   };
 
-  const handleCrowdChange = (placeId: string, level: CrowdLevel) => {
-    updateCrowd(placeId, level);
-    const meta = CROWD_META[level];
-    toast(`Status keramaian diperbarui: ${meta.label}`, "success");
+  const handleVerify = async (id: string, name: string) => {
+    const ok = await verifyPlace(id);
+    if (ok) toast(`${name} telah disetujui & terbit!`, "success");
   };
 
-  const handleVerify = (id: string, name: string) => {
-    verifyPlace(id);
-    toast(`${name} telah disetujui & terbit!`, "success");
-  };
-
-  const handleReject = (id: string) => {
+  const handleReject = async (id: string) => {
     if (!rejectReason.trim()) {
       toast("Harap masukkan alasan penolakan", "error");
       return;
     }
-    rejectPlace(id, rejectReason);
-    setRejectingId(null);
-    setRejectReason("");
-    toast("Tempat telah ditolak dengan catatan", "default");
+    const ok = await rejectPlace(id, rejectReason.trim());
+    if (ok) {
+      setRejectingId(null);
+      setRejectReason("");
+      toast("Tempat telah ditolak dengan catatan", "default");
+    }
   };
+
+  const handleQuickDemoRole = async (demoRole: "owner" | "admin") => {
+    const ok = await loginDemo(demoRole);
+    if (ok) {
+      setRole(demoRole);
+      toast(`Masuk sebagai ${demoRole === "admin" ? "Admin Kurator" : "Pemilik Demo"}`, "success");
+    }
+  };
+
+  const displayOwnerName = authUser?.name || ownerName;
+  const avatarSrc = authUser?.avatarUrl || profile.avatarUrl || DEFAULT_AVATAR_URL;
 
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-[#07090e] text-slate-900 dark:text-white pb-28 transition-colors duration-200">
@@ -96,19 +103,25 @@ export default function ManagePage() {
       <header className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40 flex justify-between items-center px-4 h-14 bg-white/95 dark:bg-[#07090e]/95 backdrop-blur-md shadow-2xs border-b border-slate-200/60 dark:border-white/5 transition-colors duration-200">
         <div>
           <h1 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Kelola Tempat</h1>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400">Portal Pemilik &amp; Admin</p>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+            {authUser ? `${authUser.name} (${authUser.role})` : "Portal Pemilik & Admin"}
+          </p>
         </div>
         <div className="flex items-center gap-1.5">
           <ThemeToggle variant="icon" />
           <button
-            onClick={() => {
+            onClick={async () => {
+              if (!canModerate) {
+                toast("Reset database membutuhkan sesi Admin Kurator", "error");
+                return;
+              }
               if (confirm("Reset seluruh data demo ke kondisi awal?")) {
-                resetDemo();
-                toast("Data demo berhasil direset", "success");
+                const ok = await resetDemo();
+                if (ok) toast("Data demo berhasil direset", "success");
               }
             }}
             className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200/70 dark:bg-white/10 dark:hover:bg-white/15 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
-            title="Reset Data Demo"
+            title="Reset Data Demo (Admin)"
           >
             <span className="material-symbols-outlined text-[19px]">restart_alt</span>
           </button>
@@ -117,7 +130,52 @@ export default function ManagePage() {
 
       {/* ----------------- Main Canvas ----------------- */}
       <main className="pt-16 px-4 space-y-4">
-        {/* Role Switcher Segmented Bar with Sliding Spring Pill */}
+        {/* Auth Guard Banner when role doesn't have permission */}
+        {((role === "owner" && !canManagePlaces) || (role === "admin" && !canModerate)) && (
+          <section className="mt-2 rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-amber-50/90 dark:bg-amber-950/30 p-3.5 space-y-2.5">
+            <div className="flex items-start gap-2.5">
+              <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 text-[20px] shrink-0">
+                lock
+              </span>
+              <div className="text-xs">
+                <p className="font-bold text-amber-950 dark:text-amber-200">
+                  {role === "admin" ? "Akses Khusus Admin Kurator" : "Masuk sebagai Pemilik atau Admin"}
+                </p>
+                <p className="text-[11px] text-amber-900/80 dark:text-amber-300/80 mt-0.5">
+                  {authUser
+                    ? `Kamu sedang masuk sebagai "${authUser.role}". Beralih cepat ke akun demo untuk mencoba aksi ini:`
+                    : "API pengelolaan tempat dilindungi sesi. Gunakan login cepat demo di bawah atau masuk lewat menu Akun:"}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {role === "owner" && (
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemoRole("owner")}
+                  className="px-3 py-1.5 rounded-full bg-[#003ec5] text-white text-[11px] font-bold shadow-xs cursor-pointer"
+                >
+                  Masuk Pemilik Demo
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleQuickDemoRole("admin")}
+                className="px-3 py-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-bold shadow-xs cursor-pointer"
+              >
+                Masuk Admin Kurator
+              </button>
+              <Link
+                href="/profile"
+                className="px-3 py-1.5 rounded-full border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] font-semibold"
+              >
+                Buka Halaman Akun
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {/* Role Switcher Segmented Bar */}
         <section className="mt-2">
           <div className="relative bg-slate-100 dark:bg-white/10 rounded-full p-1 flex items-center justify-between border border-slate-200/50 dark:border-white/5">
             <button
@@ -174,20 +232,15 @@ export default function ManagePage() {
           <div className="space-y-4 animate-in fade-in duration-300">
             {/* Owner Profile Card */}
             <section className="flex items-center justify-between bg-white dark:bg-[#0c0d12] rounded-2xl p-3.5 border border-[#c3c5d8]/30 dark:border-slate-800 shadow-xs">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="relative w-11 h-11 rounded-full overflow-hidden border border-[#c3c5d8]/30 dark:border-slate-800 shrink-0">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuDMC8fvr3fNCybRYdiQ3XTIWE1OBE7x8Z_Tsbc_rWoBWKWfEwJWuHp-9EUEp21olN2yxIL4G2fdmpCVy2qzEfZB7sb1CSthRhlC-Qe7I3sMjbNTWmNdO_HmEUYgXYGbuAgo0OzTsNC1DV3EMiswc9n9yIbvdA6cnxalw5Q6O2xjhagtlCxFwwqj7cjSEzu8wgCgTl8Hqqx9dIbci2HCWqGNkOFkPJaQVE1zx3qefHSIbVSW4JClfnnT"
-                    alt={ownerName}
-                    className="w-full h-full object-cover"
-                  />
+                  <SmartImage src={avatarSrc} alt={displayOwnerName} className="w-full h-full object-cover" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-1">
-                    <h2 className="text-sm font-bold text-[#131b2e] dark:text-white">{ownerName}</h2>
+                    <h2 className="text-sm font-bold text-[#131b2e] dark:text-white truncate">{displayOwnerName}</h2>
                     <span
-                      className="material-symbols-outlined text-[#003ec5] dark:text-blue-400 text-[15px]"
+                      className="material-symbols-outlined text-[#003ec5] dark:text-blue-400 text-[15px] shrink-0"
                       style={{ fontVariationSettings: "'FILL' 1" }}
                     >
                       verified
@@ -200,8 +253,11 @@ export default function ManagePage() {
               </div>
 
               <button
-                onClick={() => setNewPlaceOpen(true)}
-                className="tactile-pop flex items-center gap-1.5 bg-[#003ec5] hover:bg-[#1d55f0] text-white px-3.5 py-2 rounded-full text-xs font-bold shadow-sm transition-all"
+                onClick={() => {
+                  setEditingPlace(null);
+                  setNewPlaceOpen(true);
+                }}
+                className="tactile-pop flex items-center gap-1.5 bg-[#003ec5] hover:bg-[#1d55f0] text-white px-3.5 py-2 rounded-full text-xs font-bold shadow-sm transition-all shrink-0 cursor-pointer"
                 type="button"
               >
                 <span className="material-symbols-outlined text-[16px]">add</span>
@@ -214,7 +270,7 @@ export default function ManagePage() {
               <span className="font-bold text-[#131b2e] dark:text-white">Daftar Tempat Usaha</span>
               <button
                 onClick={() => setShowAllPlacesInDemo((v) => !v)}
-                className="text-[11px] text-[#003ec5] dark:text-blue-400 font-semibold hover:underline"
+                className="text-[11px] text-[#003ec5] dark:text-blue-400 font-semibold hover:underline cursor-pointer"
               >
                 {showAllPlacesInDemo ? "Tampilkan Milikku Saja" : "Tampilkan Semua Demo"}
               </button>
@@ -264,21 +320,56 @@ export default function ManagePage() {
                         </div>
                       </div>
 
-                      <button
-                        onClick={() => {
-                          if (confirm(`Hapus listing ${p.name}?`)) {
-                            deletePlace(p.id);
-                            toast(`Listing ${p.name} dihapus`, "default");
-                          }
-                        }}
-                        className="text-[#747687] dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors p-1"
-                        title="Hapus Tempat"
-                      >
-                        <span className="material-symbols-outlined text-[18px]">delete</span>
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPlace(p);
+                            setNewPlaceOpen(true);
+                          }}
+                          className="text-[#747687] dark:text-slate-400 hover:text-[#003ec5] dark:hover:text-blue-400 transition-colors p-1 cursor-pointer"
+                          title="Edit Informasi Tempat"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (confirm(`Hapus listing ${p.name}?`)) {
+                              const ok = await deletePlace(p.id);
+                              if (ok) toast(`Listing ${p.name} dihapus`, "default");
+                            }
+                          }}
+                          className="text-[#747687] dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors p-1 cursor-pointer"
+                          title="Hapus Tempat"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">delete</span>
+                        </button>
+                      </div>
                     </div>
 
-                    {/* Status Kepadatan Control Grid (Stitch Screen 5) */}
+                    {isRejected && (
+                      <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 p-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-bold text-rose-800 dark:text-rose-300">Catatan Kurator</p>
+                          <p className="text-[11px] text-rose-700 dark:text-rose-200/90 truncate">
+                            {p.rejectionReason || "Perlu pembaruan data."}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPlace(p);
+                            setNewPlaceOpen(true);
+                          }}
+                          className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-bold shrink-0 cursor-pointer"
+                        >
+                          Perbaiki
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Status Kepadatan Control Grid */}
                     <div className="bg-[#f2f3ff] dark:bg-[#121319] rounded-xl p-3 border border-[#c3c5d8]/20 dark:border-slate-800">
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-bold text-[#131b2e] dark:text-white flex items-center gap-1">
@@ -302,7 +393,7 @@ export default function ManagePage() {
                               type="button"
                               onClick={() => handleCrowdChange(p.id, lvl)}
                               className={cn(
-                                "tactile-pop flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-full text-xs font-bold transition-all duration-200 border",
+                                "tactile-pop flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-full text-xs font-bold transition-all duration-200 border cursor-pointer",
                                 active
                                   ? "bg-white dark:bg-[#0c0d12] border-[#003ec5] dark:border-blue-500 text-[#003ec5] dark:text-blue-400 shadow-xs"
                                   : "bg-white/60 dark:bg-[#191a24] border-[#c3c5d8]/30 dark:border-slate-800 text-[#434655] dark:text-slate-300 hover:bg-white dark:hover:bg-[#20222f]"
@@ -316,13 +407,28 @@ export default function ManagePage() {
                       </div>
                     </div>
 
-                    {/* Quick Actions (Menu, Pratinjau, Statistik) */}
-                    <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
+                    {/* Quick Actions */}
+                    <div className="grid grid-cols-4 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800 text-[11px]">
                       <button
-                        onClick={() => setMenuEditorPlace(p)}
-                        className="tactile-pop flex items-center justify-center py-2 px-1 rounded-xl bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#121319] dark:hover:bg-[#1b1c24] text-[#131b2e] dark:text-white font-semibold transition-all gap-1"
+                        type="button"
+                        onClick={() => {
+                          setEditingPlace(p);
+                          setNewPlaceOpen(true);
+                        }}
+                        className="tactile-pop flex items-center justify-center py-2 px-1 rounded-xl bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#121319] dark:hover:bg-[#1b1c24] text-[#131b2e] dark:text-white font-semibold transition-all gap-1 cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-[16px] text-[#003ec5] dark:text-blue-400">
+                        <span className="material-symbols-outlined text-[15px] text-[#003ec5] dark:text-blue-400">
+                          edit_note
+                        </span>
+                        <span>Edit</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setMenuEditorPlace(p)}
+                        className="tactile-pop flex items-center justify-center py-2 px-1 rounded-xl bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#121319] dark:hover:bg-[#1b1c24] text-[#131b2e] dark:text-white font-semibold transition-all gap-1 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[15px] text-[#003ec5] dark:text-blue-400">
                           restaurant_menu
                         </span>
                         <span>Menu ({p.menu.length})</span>
@@ -332,20 +438,21 @@ export default function ManagePage() {
                         href={`/place/${p.id}`}
                         className="tactile-pop flex items-center justify-center py-2 px-1 rounded-xl bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#121319] dark:hover:bg-[#1b1c24] text-[#131b2e] dark:text-white font-semibold transition-all gap-1"
                       >
-                        <span className="material-symbols-outlined text-[16px] text-[#003ec5] dark:text-blue-400">
+                        <span className="material-symbols-outlined text-[15px] text-[#003ec5] dark:text-blue-400">
                           visibility
                         </span>
-                        <span>Pratinjau</span>
+                        <span>Lihat</span>
                       </Link>
 
                       <button
-                        onClick={() => toast(`Statistik ${p.name}: 1,280 tayangan bulan ini`, "default")}
-                        className="tactile-pop flex items-center justify-center py-2 px-1 rounded-xl bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#121319] dark:hover:bg-[#1b1c24] text-[#131b2e] dark:text-white font-semibold transition-all gap-1"
+                        type="button"
+                        onClick={() => setStatsPlace(p)}
+                        className="tactile-pop flex items-center justify-center py-2 px-1 rounded-xl bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#121319] dark:hover:bg-[#1b1c24] text-[#131b2e] dark:text-white font-semibold transition-all gap-1 cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-[16px] text-[#003ec5] dark:text-blue-400">
+                        <span className="material-symbols-outlined text-[15px] text-[#003ec5] dark:text-blue-400">
                           insights
                         </span>
-                        <span>Statistik</span>
+                        <span>Stat</span>
                       </button>
                     </div>
                   </article>
@@ -358,6 +465,25 @@ export default function ManagePage() {
         {/* ----------------- SECTION 2: ADMIN CURATOR VIEW ----------------- */}
         {role === "admin" && (
           <div className="space-y-4 animate-in fade-in duration-300">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-2xl bg-white dark:bg-[#0c0d12] p-3 border border-[#c3c5d8]/30 dark:border-slate-800">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Antrean Verifikasi
+                </p>
+                <p className="text-xl font-black tabular-nums text-amber-600 dark:text-amber-400 mt-0.5">
+                  {pendingPlaces.length}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-white dark:bg-[#0c0d12] p-3 border border-[#c3c5d8]/30 dark:border-slate-800">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Terverifikasi Aktif
+                </p>
+                <p className="text-xl font-black tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
+                  {verifiedPlaces.length}
+                </p>
+              </div>
+            </div>
+
             {/* Header: Antrean Kurasi */}
             <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-2">
@@ -394,7 +520,7 @@ export default function ManagePage() {
                           </span>
                         </div>
                         <p className="text-xs text-[#434655] dark:text-slate-300 mt-0.5">
-                          Diajukan oleh <strong className="text-[#131b2e] dark:text-white">{p.ownerName}</strong>
+                          Diajukan oleh <strong className="text-[#131b2e] dark:text-white">{p.ownerName || "Mitra"}</strong>
                         </p>
                         <div className="flex items-center gap-2 mt-1">
                           <span className="text-[10px] text-[#003ec5] dark:text-blue-300 bg-[#dce1ff] dark:bg-blue-950/80 px-1.5 py-0.5 rounded font-bold">
@@ -420,7 +546,6 @@ export default function ManagePage() {
                       </Link>
                     </div>
 
-                    {/* Rejection input mode */}
                     {rejectingId === p.id ? (
                       <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
                         <input
@@ -437,14 +562,14 @@ export default function ManagePage() {
                               setRejectingId(null);
                               setRejectReason("");
                             }}
-                            className="flex-1 h-8 rounded-full border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+                            className="flex-1 h-8 rounded-full border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                           >
                             Batal
                           </button>
                           <button
                             type="button"
                             onClick={() => handleReject(p.id)}
-                            className="flex-1 h-8 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+                            className="flex-1 h-8 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
                           >
                             Kirim Penolakan
                           </button>
@@ -455,7 +580,7 @@ export default function ManagePage() {
                         <button
                           type="button"
                           onClick={() => setRejectingId(p.id)}
-                          className="tactile-pop h-9 rounded-full border border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold flex items-center justify-center gap-1 transition-all"
+                          className="tactile-pop h-9 rounded-full border border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
                         >
                           <span className="material-symbols-outlined text-[16px]">close</span>
                           <span>Tolak</span>
@@ -464,7 +589,7 @@ export default function ManagePage() {
                         <button
                           type="button"
                           onClick={() => handleVerify(p.id, p.name)}
-                          className="tactile-pop h-9 rounded-full bg-[#006c49] hover:bg-[#005236] text-white text-xs font-bold flex items-center justify-center gap-1 shadow-sm transition-all"
+                          className="tactile-pop h-9 rounded-full bg-[#006c49] hover:bg-[#005236] text-white text-xs font-bold flex items-center justify-center gap-1 shadow-sm transition-all cursor-pointer"
                         >
                           <span className="material-symbols-outlined text-[16px]">check</span>
                           <span>Setujui</span>
@@ -490,12 +615,29 @@ export default function ManagePage() {
       </main>
 
       {/* Sheets */}
-      <NewPlaceSheet open={newPlaceOpen} onClose={() => setNewPlaceOpen(false)} />
+      <NewPlaceSheet
+        key={editingPlace?.id ?? "new"}
+        open={newPlaceOpen}
+        editingPlace={editingPlace}
+        onClose={() => {
+          setNewPlaceOpen(false);
+          setEditingPlace(null);
+        }}
+      />
       {menuEditorPlace && (
         <MenuEditorSheet
+          key={menuEditorPlace.id}
           place={menuEditorPlace}
           open={!!menuEditorPlace}
           onClose={() => setMenuEditorPlace(null)}
+        />
+      )}
+      {statsPlace && (
+        <PlaceStatsSheet
+          key={statsPlace.id}
+          place={statsPlace}
+          open={!!statsPlace}
+          onClose={() => setStatsPlace(null)}
         />
       )}
     </div>

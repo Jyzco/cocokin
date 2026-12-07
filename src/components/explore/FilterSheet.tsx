@@ -14,7 +14,7 @@ import {
   FACILITIES,
 } from "@/lib/constants";
 import { rankPlaces } from "@/lib/matching";
-import type { Activity, Category, Facility, Atmosphere, UserPreference } from "@/lib/types";
+import type { Category, Facility, UserPreference } from "@/lib/types";
 import { cn, formatRupiahShort } from "@/lib/utils";
 import { useAppStore } from "@/store/app-store";
 
@@ -195,9 +195,9 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
           />
 
           <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 font-semibold tabular-nums">
-            <span>Rp0</span>
-            <span>Rp150rb</span>
-            <span>Rp300rb+</span>
+            <span>{formatRupiahShort(BUDGET_RANGE.min)}</span>
+            <span>{formatRupiahShort(Math.round((BUDGET_RANGE.min + BUDGET_RANGE.max) / 2))}</span>
+            <span>{formatRupiahShort(BUDGET_RANGE.max)}+</span>
           </div>
 
           <div className="flex items-center gap-1.5 pt-1 overflow-x-auto no-scrollbar">
@@ -239,9 +239,9 @@ export function FilterSheet({ open, onOpenChange, onClose }: FilterSheetProps) {
           />
 
           <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 font-semibold tabular-nums">
-            <span>1 km</span>
-            <span>10 km</span>
-            <span>25 km</span>
+            <span>{DISTANCE_RANGE.min} km</span>
+            <span>{Math.round((DISTANCE_RANGE.min + DISTANCE_RANGE.max) / 2)} km</span>
+            <span>{DISTANCE_RANGE.max} km</span>
           </div>
 
           <div className="flex items-center gap-1.5 pt-1 overflow-x-auto no-scrollbar">

@@ -1,17 +1,23 @@
 import { getDatabase } from "./index";
 import type {
+  AccountRole,
   Activity,
   Atmosphere,
+  AuthUser,
   Category,
   CrowdLevel,
   Facility,
   MenuItem,
   Place,
+  PlaceStats,
+  PlaceUpdateInput,
+  Review,
   VerificationStatus,
   VisitPlan,
 } from "@/lib/types";
 import { SEED_PLACES } from "@/lib/mock-data";
 import { budgetLevelFromPrice } from "@/lib/utils";
+import { hashPassword } from "@/server/password";
 
 export interface PlaceRow {
   id: string;
@@ -93,6 +99,8 @@ export class PlaceRepository {
     if (countRow.count === 0) {
       this.seedInitialPlaces();
     }
+    UserRepository.ensureSeededUsers();
+    ReviewRepository.ensureSeededReviews();
   }
 
   static seedInitialPlaces() {
@@ -362,13 +370,124 @@ export class PlaceRepository {
         "INSERT INTO menu_items (place_id, name, price, item_group, sort_order) VALUES (?, ?, ?, ?, ?)"
       );
       menu.forEach((m, idx) => insert.run(id, m.name, m.price, m.group || "Menu", idx));
-      db.prepare("UPDATE places SET menu_updated_at = ? WHERE id = ?").run(now, id);
+
+      if (menu.length > 0) {
+        const prices = menu.map((m) => m.price);
+        const priceMin = Math.min(...prices);
+        const priceMax = Math.max(...prices);
+        const budgetLevel = budgetLevelFromPrice(priceMax);
+        db.prepare(
+          "UPDATE places SET menu_updated_at = ?, price_min = ?, price_max = ?, budget_level = ? WHERE id = ?"
+        ).run(now, priceMin, priceMax, budgetLevel, id);
+      } else {
+        db.prepare("UPDATE places SET menu_updated_at = ? WHERE id = ?").run(now, id);
+      }
+
       db.exec("COMMIT;");
       return this.getPlaceById(id);
     } catch (e) {
       db.exec("ROLLBACK;");
       throw e;
     }
+  }
+
+  static updatePlace(id: string, patch: PlaceUpdateInput): Place | null {
+    const existing = this.getPlaceById(id);
+    if (!existing) return null;
+
+    const db = getDatabase();
+    const now = new Date().toISOString();
+    const nextPriceMin = patch.priceMin ?? existing.priceMin;
+    const nextPriceMax = patch.priceMax ?? existing.priceMax;
+    const nextBudget = budgetLevelFromPrice(nextPriceMax);
+
+    db.exec("BEGIN TRANSACTION;");
+    try {
+      db.prepare(`
+        UPDATE places SET
+          name = ?,
+          category = ?,
+          description = ?,
+          address = ?,
+          area = ?,
+          lat = ?,
+          lng = ?,
+          price_min = ?,
+          price_max = ?,
+          budget_level = ?,
+          open_time = ?,
+          close_time = ?,
+          video_url = ?,
+          verification = ?,
+          rejection_reason = ?,
+          submitted_at = ?
+        WHERE id = ?
+      `).run(
+        patch.name ?? existing.name,
+        patch.category ?? existing.category,
+        patch.description ?? existing.description,
+        patch.address ?? existing.address,
+        patch.area ?? existing.area,
+        patch.coords?.lat ?? existing.coords.lat,
+        patch.coords?.lng ?? existing.coords.lng,
+        nextPriceMin,
+        nextPriceMax,
+        nextBudget,
+        patch.openHours?.open ?? existing.openHours.open,
+        patch.openHours?.close ?? existing.openHours.close,
+        patch.videoUrl !== undefined ? patch.videoUrl || null : existing.videoUrl || null,
+        patch.resubmit ? "pending" : existing.verification,
+        patch.resubmit ? null : existing.rejectionReason || null,
+        patch.resubmit ? now : existing.submittedAt || null,
+        id
+      );
+
+      if (patch.images !== undefined) {
+        db.prepare("DELETE FROM place_images WHERE place_id = ?").run(id);
+        const insertImg = db.prepare("INSERT INTO place_images (place_id, image_url, sort_order) VALUES (?, ?, ?)");
+        patch.images.forEach((img, i) => insertImg.run(id, img, i));
+      }
+
+      if (patch.atmospheres !== undefined) {
+        db.prepare("DELETE FROM place_atmospheres WHERE place_id = ?").run(id);
+        const insertAtmo = db.prepare("INSERT INTO place_atmospheres (place_id, atmosphere) VALUES (?, ?)");
+        patch.atmospheres.forEach((a) => insertAtmo.run(id, a));
+      }
+
+      if (patch.facilities !== undefined) {
+        db.prepare("DELETE FROM place_facilities WHERE place_id = ?").run(id);
+        const insertFac = db.prepare("INSERT INTO place_facilities (place_id, facility) VALUES (?, ?)");
+        patch.facilities.forEach((f) => insertFac.run(id, f));
+      }
+
+      if (patch.activities !== undefined) {
+        db.prepare("DELETE FROM place_activities WHERE place_id = ?").run(id);
+        const insertAct = db.prepare("INSERT INTO place_activities (place_id, activity) VALUES (?, ?)");
+        patch.activities.forEach((act) => insertAct.run(id, act));
+      }
+
+      db.exec("COMMIT;");
+      return this.getPlaceById(id);
+    } catch (e) {
+      db.exec("ROLLBACK;");
+      throw e;
+    }
+  }
+
+  static getPlaceStats(id: string): PlaceStats | null {
+    const place = this.getPlaceById(id);
+    if (!place) return null;
+    const db = getDatabase();
+    const favRow = db.prepare("SELECT COUNT(*) as c FROM favorites WHERE place_id = ?").get(id) as { c: number };
+    const planRow = db.prepare("SELECT COUNT(*) as c FROM visit_plans WHERE place_id = ?").get(id) as { c: number };
+    const revRow = db.prepare("SELECT COUNT(*) as c FROM reviews WHERE place_id = ?").get(id) as { c: number };
+    return {
+      favoritesCount: favRow.c,
+      plansCount: planRow.c,
+      reviewsCount: Math.max(place.reviewCount, revRow.c),
+      averageRating: place.rating,
+      menuCount: place.menu.length,
+    };
   }
 
   static deletePlace(id: string) {
@@ -471,5 +590,333 @@ export class PlanRepository {
     const db = getDatabase();
     db.prepare("DELETE FROM visit_plans WHERE id = ?").run(id);
     return true;
+  }
+}
+
+interface UserRow {
+  id: string;
+  name: string;
+  email: string;
+  password_hash: string;
+  role: AccountRole;
+  phone: string;
+  bio: string;
+  avatar_url: string;
+  badge: string;
+  joined_date: string;
+}
+
+function rowToAuthUser(row: UserRow): AuthUser {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role,
+    phone: row.phone,
+    bio: row.bio,
+    avatarUrl: row.avatar_url,
+    badge: row.badge,
+    joinedDate: row.joined_date,
+  };
+}
+
+export const DEMO_AVATARS = {
+  explorer: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80",
+  owner: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
+  admin: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80",
+} as const;
+
+export class UserRepository {
+  static ensureSeededUsers() {
+    const db = getDatabase();
+    const countRow = db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number };
+    if (countRow.count > 0) return;
+
+    const demoPass = hashPassword("cocokin123");
+    const insert = db.prepare(`
+      INSERT INTO users (id, name, email, password_hash, role, phone, bio, avatar_url, badge, joined_date)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    insert.run(
+      "u_explorer",
+      "Budi Santoso",
+      "budi@cocokin.id",
+      demoPass,
+      "user",
+      "+62 812-9876-5432",
+      "Penikmat kopi manual brew & tempat tenang untuk WFC di Jaksel.",
+      DEMO_AVATARS.explorer,
+      "CocokIn Pro Explorer",
+      "Maret 2024"
+    );
+    insert.run(
+      "u_owner",
+      "Rina Kartika",
+      "owner@cocokin.id",
+      demoPass,
+      "owner",
+      "+62 811-2233-4455",
+      "Pengelola coffee shop & creative space di kawasan Jakarta Selatan.",
+      DEMO_AVATARS.owner,
+      "Verified Partner",
+      "Januari 2024"
+    );
+    insert.run(
+      "u_admin",
+      "Admin Kurator",
+      "admin@cocokin.id",
+      demoPass,
+      "admin",
+      "+62 813-0000-1111",
+      "Tim kurator kualitas dan verifikasi tempat CocokIn.",
+      DEMO_AVATARS.admin,
+      "Admin Kurator",
+      "Januari 2024"
+    );
+  }
+
+  static getById(id: string): AuthUser | null {
+    this.ensureSeededUsers();
+    const db = getDatabase();
+    const row = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as unknown as UserRow | undefined;
+    return row ? rowToAuthUser(row) : null;
+  }
+
+  static getByEmailWithHash(email: string): (AuthUser & { passwordHash: string }) | null {
+    this.ensureSeededUsers();
+    const db = getDatabase();
+    const row = db
+      .prepare("SELECT * FROM users WHERE lower(email) = lower(?)")
+      .get(email.trim()) as unknown as UserRow | undefined;
+    if (!row) return null;
+    return { ...rowToAuthUser(row), passwordHash: row.password_hash };
+  }
+
+  static getByDemoRole(role: AccountRole): AuthUser | null {
+    this.ensureSeededUsers();
+    const db = getDatabase();
+    const row = db.prepare("SELECT * FROM users WHERE role = ? LIMIT 1").get(role) as unknown as UserRow | undefined;
+    return row ? rowToAuthUser(row) : null;
+  }
+
+  static createUser(input: {
+    id: string;
+    name: string;
+    email: string;
+    passwordHash: string;
+    role: AccountRole;
+    avatarUrl?: string;
+  }): AuthUser {
+    this.ensureSeededUsers();
+    const db = getDatabase();
+    const badge = input.role === "owner" ? "Mitra Tempat" : "CocokIn Explorer";
+    const joinedDate = new Date().toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+    const avatarUrl = input.avatarUrl || DEMO_AVATARS.explorer;
+
+    db.prepare(`
+      INSERT INTO users (id, name, email, password_hash, role, phone, bio, avatar_url, badge, joined_date)
+      VALUES (?, ?, ?, ?, ?, '', 'Pengguna baru CocokIn', ?, ?, ?)
+    `).run(input.id, input.name.trim(), input.email.trim().toLowerCase(), input.passwordHash, input.role, avatarUrl, badge, joinedDate);
+
+    return this.getById(input.id)!;
+  }
+
+  static updateProfile(
+    id: string,
+    patch: Partial<Pick<AuthUser, "name" | "phone" | "bio" | "avatarUrl">>
+  ): AuthUser | null {
+    const existing = this.getById(id);
+    if (!existing) return null;
+    const db = getDatabase();
+    db.prepare(`
+      UPDATE users SET name = ?, phone = ?, bio = ?, avatar_url = ? WHERE id = ?
+    `).run(
+      patch.name ?? existing.name,
+      patch.phone ?? existing.phone,
+      patch.bio ?? existing.bio,
+      patch.avatarUrl ?? existing.avatarUrl,
+      id
+    );
+    return this.getById(id);
+  }
+}
+
+interface ReviewRow {
+  id: string;
+  place_id: string;
+  user_id: string;
+  user_name: string;
+  user_avatar: string | null;
+  rating: number;
+  comment: string;
+  visit_type: string | null;
+  created_at: string;
+}
+
+function rowToReview(r: ReviewRow): Review {
+  return {
+    id: r.id,
+    placeId: r.place_id,
+    userId: r.user_id,
+    userName: r.user_name,
+    userAvatar: r.user_avatar || undefined,
+    rating: r.rating,
+    comment: r.comment,
+    visitType: r.visit_type || undefined,
+    createdAt: r.created_at,
+  };
+}
+
+export class ReviewRepository {
+  static ensureSeededReviews() {
+    const db = getDatabase();
+    const countRow = db.prepare("SELECT COUNT(*) as count FROM reviews").get() as { count: number };
+    if (countRow.count > 0) return;
+
+    const seeds = [
+      {
+        id: "rev_1",
+        placeId: "p-kopi-senja",
+        userId: "u_explorer",
+        userName: "Budi Santoso",
+        userAvatar: DEMO_AVATARS.explorer,
+        rating: 5,
+        comment: "WiFi stabil banget buat meeting online, colokan ada di hampir tiap meja dan kopinya konsisten enak.",
+        visitType: "Kerja / WFC",
+        createdAt: new Date(Date.now() - 86_400_000 * 2).toISOString(),
+      },
+      {
+        id: "rev_2",
+        placeId: "p-ruang-temu",
+        userId: "u_owner",
+        userName: "Rina Kartika",
+        userAvatar: DEMO_AVATARS.owner,
+        rating: 5,
+        comment: "Pencahayaan hangat, tempat duduk nyaman buat kerja seharian maupun ngobrol santai sore hari.",
+        visitType: "Belajar",
+        createdAt: new Date(Date.now() - 86_400_000 * 4).toISOString(),
+      },
+      {
+        id: "rev_3",
+        placeId: "p-taman-literasi",
+        userId: "u_explorer",
+        userName: "Budi Santoso",
+        userAvatar: DEMO_AVATARS.explorer,
+        rating: 5,
+        comment: "Spot paling adem di Blok M buat baca buku atau healing sore tanpa harus keluar biaya besar.",
+        visitType: "Healing",
+        createdAt: new Date(Date.now() - 86_400_000 * 5).toISOString(),
+      },
+    ];
+
+    const insert = db.prepare(`
+      INSERT INTO reviews (id, place_id, user_id, user_name, user_avatar, rating, comment, visit_type, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    for (const s of seeds) {
+      const exists = db.prepare("SELECT 1 FROM places WHERE id = ?").get(s.placeId);
+      if (exists) {
+        insert.run(s.id, s.placeId, s.userId, s.userName, s.userAvatar, s.rating, s.comment, s.visitType, s.createdAt);
+      }
+    }
+  }
+
+  static getByPlaceId(placeId: string): Review[] {
+    PlaceRepository.ensureSeeded();
+    const db = getDatabase();
+    const rows = db
+      .prepare("SELECT * FROM reviews WHERE place_id = ? ORDER BY created_at DESC")
+      .all(placeId) as unknown as ReviewRow[];
+    return rows.map(rowToReview);
+  }
+
+  static createReview(input: {
+    placeId: string;
+    userId: string;
+    userName: string;
+    userAvatar?: string;
+    rating: number;
+    comment: string;
+    visitType?: string;
+  }): { review: Review; place: Place } | null {
+    const place = PlaceRepository.getPlaceById(input.placeId);
+    if (!place) return null;
+
+    const db = getDatabase();
+    const id = `rev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const now = new Date().toISOString();
+
+    db.exec("BEGIN TRANSACTION;");
+    try {
+      db.prepare(`
+        INSERT INTO reviews (id, place_id, user_id, user_name, user_avatar, rating, comment, visit_type, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        input.placeId,
+        input.userId,
+        input.userName,
+        input.userAvatar || null,
+        input.rating,
+        input.comment,
+        input.visitType || null,
+        now
+      );
+
+      const newCount = place.reviewCount + 1;
+      const newRating = Number((((place.rating * place.reviewCount) + input.rating) / newCount).toFixed(1));
+      db.prepare("UPDATE places SET rating = ?, review_count = ? WHERE id = ?").run(
+        newRating,
+        newCount,
+        input.placeId
+      );
+
+      db.exec("COMMIT;");
+      const row = db.prepare("SELECT * FROM reviews WHERE id = ?").get(id) as unknown as ReviewRow;
+      const updatedPlace = PlaceRepository.getPlaceById(input.placeId)!;
+      return { review: rowToReview(row), place: updatedPlace };
+    } catch (e) {
+      db.exec("ROLLBACK;");
+      throw e;
+    }
+  }
+
+  static deleteReview(
+    reviewId: string,
+    requesterId: string,
+    isAdmin: boolean
+  ): { deleted: boolean; forbidden?: boolean; place?: Place } {
+    const db = getDatabase();
+    const row = db.prepare("SELECT * FROM reviews WHERE id = ?").get(reviewId) as unknown as ReviewRow | undefined;
+    if (!row) return { deleted: false };
+
+    if (!isAdmin && row.user_id !== requesterId) {
+      return { deleted: false, forbidden: true };
+    }
+
+    const place = PlaceRepository.getPlaceById(row.place_id);
+    db.exec("BEGIN TRANSACTION;");
+    try {
+      db.prepare("DELETE FROM reviews WHERE id = ?").run(reviewId);
+      if (place) {
+        const nextCount = Math.max(0, place.reviewCount - 1);
+        const nextRating =
+          nextCount === 0
+            ? 0
+            : Math.min(5, Math.max(0, Number((((place.rating * place.reviewCount) - row.rating) / nextCount).toFixed(1))));
+        db.prepare("UPDATE places SET rating = ?, review_count = ? WHERE id = ?").run(
+          nextRating,
+          nextCount,
+          place.id
+        );
+      }
+      db.exec("COMMIT;");
+      return { deleted: true, place: PlaceRepository.getPlaceById(row.place_id) ?? undefined };
+    } catch (e) {
+      db.exec("ROLLBACK;");
+      throw e;
+    }
   }
 }

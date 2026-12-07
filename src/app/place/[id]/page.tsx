@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { AmbientHeader } from "@/components/place/AmbientHeader";
+import { ReviewsSection } from "@/components/place/ReviewsSection";
 import { VisitPlanSheet } from "@/components/place/VisitPlanSheet";
 import { SmartImage } from "@/components/ui/SmartImage";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -18,6 +19,7 @@ import {
   formatRupiah,
   googleMapsDirectionUrl,
   isOpenNow,
+  openStreetMapEmbedUrl,
   relativeDayLabel,
   timeAgo,
   toDateKey,
@@ -30,6 +32,7 @@ export default function PlaceDetailPage() {
   const place = usePlace(id);
   const prefs = useAppStore((s) => s.preferences);
   const userLocation = useAppStore((s) => s.userLocation);
+  const distanceUnit = useAppStore((s) => s.settings?.distanceUnit ?? "km");
   const isFav = useAppStore((s) => s.favorites.includes(id));
   const toggleFavorite = useAppStore((s) => s.toggleFavorite);
   const updateCrowd = useAppStore((s) => s.updateCrowd);
@@ -161,10 +164,12 @@ export default function PlaceDetailPage() {
             <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'FILL' 1" }}>
               star
             </span>
-            <span>{place.rating > 0 ? place.rating.toFixed(1) : "4.8"}</span>
+            <span>{place.rating > 0 ? place.rating.toFixed(1) : "Baru"}</span>
           </div>
           <span className="text-white/60">•</span>
-          <span>({place.reviewCount > 0 ? place.reviewCount.toLocaleString("id-ID") : "1,280"} ulasan)</span>
+          <span>
+            {place.reviewCount > 0 ? `(${place.reviewCount.toLocaleString("id-ID")} ulasan)` : "(Belum ada ulasan)"}
+          </span>
           <span className="text-white/60">•</span>
           <span>{place.area}</span>
         </div>
@@ -174,6 +179,17 @@ export default function PlaceDetailPage() {
       <div className="relative -mt-7 z-30 rounded-t-[28px] bg-white dark:bg-black border-t border-[#c3c5d8]/30 dark:border-slate-800 px-4 pt-4 pb-6 space-y-5 shadow-[0_-12px_40px_-12px_rgba(15,23,42,0.12)]">
         {/* Drag Handle Notch */}
         <div className="w-9 h-1 bg-[#c3c5d8]/60 dark:bg-slate-700 rounded-full mx-auto mb-2" />
+
+        {(place.verification !== "verified" || excludedReason) && (
+          <div className="rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
+            <span className="material-symbols-outlined text-[17px] text-amber-600 dark:text-amber-400">info</span>
+            <span>
+              {place.verification !== "verified"
+                ? `Status tempat: ${place.verification === "pending" ? "Menunggu verifikasi kurator" : `Ditolak (${place.rejectionReason || "perlu perbaikan"})`}`
+                : `Catatan filter aktif: ${excludedReason}`}
+            </span>
+          </div>
+        )}
 
         {/* 1. Quick Fact Cards (3-column grid) */}
         <section aria-label="Informasi Cepat" className="grid grid-cols-3 gap-2.5">
@@ -187,7 +203,7 @@ export default function PlaceDetailPage() {
             </div>
             <div>
               <p className="text-[10px] text-[#747687] dark:text-slate-400 font-bold uppercase tracking-wider">Jarak</p>
-              <p className="text-xs font-bold tabular-nums text-[#131b2e] dark:text-white mt-0.5">{formatDistance(match.distanceKm)}</p>
+              <p className="text-xs font-bold tabular-nums text-[#131b2e] dark:text-white mt-0.5">{formatDistance(match.distanceKm, distanceUnit)}</p>
             </div>
           </motion.div>
 
@@ -355,7 +371,7 @@ export default function PlaceDetailPage() {
           </div>
         </section>
 
-        {/* 4. Visual Mini-Map Card */}
+        {/* 4. Interactive Map Card (OpenStreetMap) */}
         <section aria-label="Lokasi dan Peta" className="bg-[#f2f3ff] dark:bg-[#0c0d12] rounded-2xl p-3.5 border border-[#c3c5d8]/30 dark:border-slate-800 flex flex-col gap-3 shadow-xs">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-bold text-[#131b2e] dark:text-white flex items-center gap-1.5 tracking-tight">
@@ -365,33 +381,16 @@ export default function PlaceDetailPage() {
             <span className="text-[11px] text-[#747687] dark:text-slate-400 font-medium">{place.area}</span>
           </div>
 
-          {/* Styled Map Preview Canvas */}
-          <div className="relative w-full h-36 rounded-xl overflow-hidden border border-[#c3c5d8]/40 dark:border-slate-800 bg-slate-900">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuCW3g6GOh_Hmg3J8RsI8JFoZwHMhHTIsGe3gaGIMXuRWAbVtIOLpzTcqqhUZwrd-8o_mKMhgdkWrysP-AlOXYNhrQvjv8gKXex1pT21YbaYJPC3-w8BHy_IGnIvvYW_UEnx9723U2iRQEPjJolj_U4t8_QVUNM7q_kpYQlWU8HoLO-gUcWIvmmGW3X0v0NulFtrlWBVOh0lD9-HNbf8GRYZtS_QIcg5k6P4GyagdVKvBrPZUVzyQZHv"
-              alt={`Peta lokasi ${place.name}`}
-              className="w-full h-full object-cover opacity-90"
+          <div className="relative w-full h-44 rounded-xl overflow-hidden border border-[#c3c5d8]/40 dark:border-slate-800 bg-slate-200 dark:bg-slate-900">
+            <iframe
+              title={`Peta lokasi ${place.name}`}
+              src={openStreetMapEmbedUrl(place.coords)}
+              className="w-full h-full border-0"
+              loading="lazy"
             />
-            {/* Custom Map Floating Pin */}
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="relative flex flex-col items-center animate-bounce">
-                <div className="px-2.5 py-1 rounded-full bg-[#003ec5] text-white text-[10px] font-bold shadow-lg flex items-center gap-1 whitespace-nowrap tracking-tight">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#6ffbbe]" />
-                  {place.name}
-                </div>
-                <span
-                  className="material-symbols-outlined text-[#003ec5] text-[32px] -mt-1 drop-shadow-md"
-                  style={{ fontVariationSettings: "'FILL' 1" }}
-                >
-                  location_on
-                </span>
-              </div>
-            </div>
-            {/* Floating Compass Chip */}
-            <div className="absolute bottom-2 right-2 bg-white/90 dark:bg-black/80 backdrop-blur-md px-2 py-1 rounded-md text-[10px] font-bold text-[#434655] dark:text-slate-300 flex items-center gap-1 border border-[#c3c5d8]/30 dark:border-white/10 tracking-tight">
+            <div className="pointer-events-none absolute bottom-2 right-2 bg-white/95 dark:bg-black/85 backdrop-blur-md px-2 py-1 rounded-md text-[10px] font-bold text-[#434655] dark:text-slate-300 flex items-center gap-1 border border-[#c3c5d8]/30 dark:border-white/10 tracking-tight shadow-xs">
               <span className="material-symbols-outlined text-[13px] text-[#003ec5] dark:text-blue-400">explore</span>
-              <span className="tabular-nums">{formatDistance(match.distanceKm)}</span> dari kamu
+              <span className="tabular-nums">{formatDistance(match.distanceKm, distanceUnit)}</span> dari kamu
             </div>
           </div>
 
@@ -407,6 +406,52 @@ export default function PlaceDetailPage() {
             <span className="material-symbols-outlined text-[17px]">directions</span>
             Buka di Google Maps
           </motion.a>
+        </section>
+
+        {/* Suasana & Fasilitas */}
+        <section aria-label="Suasana dan Fasilitas" className="bg-[#f2f3ff] dark:bg-[#0c0d12] rounded-2xl p-4 border border-[#c3c5d8]/30 dark:border-slate-800 space-y-3.5 shadow-xs">
+          <div>
+            <h2 className="text-xs font-bold text-[#131b2e] dark:text-white tracking-tight mb-2">Suasana Tempat</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {place.atmospheres.map((a) => {
+                const meta = ATMOSPHERES.find((item) => item.value === a);
+                const matched = match.matchedAtmospheres.includes(a);
+                return (
+                  <span
+                    key={a}
+                    className={cn(
+                      "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border",
+                      matched
+                        ? "bg-[#003ec5] dark:bg-blue-600 text-white border-transparent"
+                        : "bg-white dark:bg-[#121319] text-[#434655] dark:text-slate-300 border-[#c3c5d8]/40 dark:border-slate-800"
+                    )}
+                  >
+                    <span>{meta?.emoji ?? "✨"}</span>
+                    <span>{meta?.label ?? a}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pt-2.5 border-t border-[#c3c5d8]/25 dark:border-slate-800">
+            <h2 className="text-xs font-bold text-[#131b2e] dark:text-white tracking-tight mb-2">Fasilitas Tersedia</h2>
+            <div className="grid grid-cols-3 gap-1.5">
+              {place.facilities.map((f) => {
+                const meta = FACILITIES.find((item) => item.value === f);
+                const Icon = meta?.icon;
+                return (
+                  <div
+                    key={f}
+                    className="flex items-center gap-1.5 rounded-xl bg-white dark:bg-[#121319] px-2.5 py-2 border border-[#c3c5d8]/30 dark:border-slate-800 text-[11px] font-semibold text-[#131b2e] dark:text-slate-200"
+                  >
+                    {Icon && <Icon className="w-3.5 h-3.5 text-[#003ec5] dark:text-blue-400 shrink-0" />}
+                    <span className="truncate">{meta?.label ?? f}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </section>
 
         {/* 5. Galeri Suasana (3-column photo grid) */}
@@ -451,18 +496,25 @@ export default function PlaceDetailPage() {
             </span>
           </div>
 
-          <div className="flex flex-col gap-2.5 pt-1">
-            {place.menu.map((item, idx) => (
-              <div key={idx} className="flex items-center justify-between text-xs py-1 border-b border-slate-200/50 dark:border-slate-800/80 last:border-none">
-                <div>
-                  <p className="font-bold text-[#131b2e] dark:text-white tracking-tight">{item.name}</p>
-                  <p className="text-[10px] text-[#747687] dark:text-slate-400 tracking-tight">{item.group || "Minuman"}</p>
-                </div>
-                <span className="font-extrabold tabular-nums text-[#003ec5] dark:text-blue-400 tracking-tight">{formatRupiah(item.price)}</span>
+          <div className="flex flex-col gap-3 pt-1">
+            {menuGroups.map(([groupName, items]) => (
+              <div key={groupName} className="space-y-1.5">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#747687] dark:text-slate-400">
+                  {groupName}
+                </p>
+                {items.map((item, idx) => (
+                  <div key={`${groupName}-${idx}`} className="flex items-center justify-between text-xs py-1 border-b border-slate-200/50 dark:border-slate-800/80 last:border-none">
+                    <p className="font-bold text-[#131b2e] dark:text-white tracking-tight">{item.name}</p>
+                    <span className="font-extrabold tabular-nums text-[#003ec5] dark:text-blue-400 tracking-tight">{formatRupiah(item.price)}</span>
+                  </div>
+                ))}
               </div>
             ))}
           </div>
         </section>
+
+        {/* 7. Ulasan Pengunjung */}
+        <ReviewsSection place={place} />
       </div>
 
       {/* ----------------- Sticky Bottom Action Dock (Stitch Sub-page Dock) ----------------- */}

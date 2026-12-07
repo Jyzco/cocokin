@@ -53,7 +53,10 @@ export function haversineKm(a: Coordinates, b: Coordinates): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-export function formatDistance(km: number): string {
+export function formatDistance(km: number, unit: "km" | "m" = "km"): string {
+  if (unit === "m") {
+    return `${Math.round(km * 1000).toLocaleString("id-ID")} m`;
+  }
   if (km < 1) return `${Math.round(km * 1000)} m`;
   return `${km.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`;
 }
@@ -121,7 +124,12 @@ export function relativeDayLabel(key: string, now = new Date()): string {
 }
 
 export function googleMapsDirectionUrl(c: Coordinates, name?: string): string {
-  const dest = `${c.lat},${c.lng}`;
-  const q = name ? `&destination_place_id=&query=${encodeURIComponent(name)}` : "";
-  return `https://www.google.com/maps/dir/?api=1&destination=${dest}${q}&travelmode=driving`;
+  void name;
+  const dest = encodeURIComponent(`${c.lat},${c.lng}`);
+  return `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`;
+}
+
+export function openStreetMapEmbedUrl(c: Coordinates, delta = 0.006): string {
+  const bbox = `${c.lng - delta},${c.lat - delta},${c.lng + delta},${c.lat + delta}`;
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${c.lat},${c.lng}`;
 }

@@ -23,6 +23,7 @@ interface SavedPlaceCardProps {
 
 export function SavedPlaceCard({ place, onPlan, onRemove }: SavedPlaceCardProps) {
   const userLocation = useAppStore((s) => s.userLocation);
+  const distanceUnit = useAppStore((s) => s.settings?.distanceUnit ?? "km");
   const distanceKm = haversineKm(userLocation, place.coords);
   const open = isOpenNow(place.openHours);
 
@@ -106,7 +107,7 @@ export function SavedPlaceCard({ place, onPlan, onRemove }: SavedPlaceCardProps)
               </h3>
             </Link>
             <p className="text-xs text-[#434655] dark:text-slate-400 mt-0.5 tracking-tight font-normal">
-              {place.area} • <span className="font-bold tabular-nums text-[#003ec5] dark:text-blue-400">{formatDistance(distanceKm)}</span>
+              {place.area} • <span className="font-bold tabular-nums text-[#003ec5] dark:text-blue-400">{formatDistance(distanceKm, distanceUnit)}</span>
             </p>
           </div>
 

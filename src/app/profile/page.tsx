@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
+import { SmartImage } from "@/components/ui/SmartImage";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import { useAppStore, useToast } from "@/store/app-store";
-import { cn, formatRupiahShort } from "@/lib/utils";
+import { apiClient } from "@/lib/api-client";
 import { LOCATION_PRESETS } from "@/lib/constants";
+import type { AccountRole } from "@/lib/types";
+import { cn, formatRupiahShort, haversineKm } from "@/lib/utils";
+import { DEFAULT_AVATAR_URL, useAppStore, useToast } from "@/store/app-store";
 
 const AVATAR_PRESETS = [
   {
     label: "Budi Santoso",
-    url: "https://lh3.googleusercontent.com/aida-public/AB6AXuDMC8fvr3fNCybRYdiQ3XTIWE1OBE7x8Z_Tsbc_rWoBWKWfEwJWuHp-9EUEp21olN2yxIL4G2fdmpCVy2qzEfZB7sb1CSthRhlC-Qe7I3sMjbNTWmNdO_HmEUYgXYGbuAgo0OzTsNC1DV3EMiswc9n9yIbvdA6cnxalw5Q6O2xjhagtlCxFwwqj7cjSEzu8wgCgTl8Hqqx9dIbci2HCWqGNkOFkPJaQVE1zx3qefHSIbVSW4JClfnnT",
+    url: DEFAULT_AVATAR_URL,
   },
   {
     label: "Rina Kartika",
@@ -30,7 +33,12 @@ const AVATAR_PRESETS = [
 export default function ProfilePage() {
   const profile = useAppStore((s) => s.profile);
   const settings = useAppStore((s) => s.settings);
-  const updateProfile = useAppStore((s) => s.updateProfile);
+  const authUser = useAppStore((s) => s.authUser);
+  const login = useAppStore((s) => s.login);
+  const loginDemo = useAppStore((s) => s.loginDemo);
+  const register = useAppStore((s) => s.register);
+  const logout = useAppStore((s) => s.logout);
+  const saveProfile = useAppStore((s) => s.saveProfile);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const preferences = useAppStore((s) => s.preferences);
   const setPreferences = useAppStore((s) => s.setPreferences);
@@ -47,23 +55,124 @@ export default function ProfilePage() {
   // Profile Edit Mode
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(profile?.name || "Budi Santoso");
-  const [email, setEmail] = useState(profile?.email || "budi.santoso@cocokin.id");
   const [phone, setPhone] = useState(profile?.phone || "+62 812-9876-5432");
   const [bio, setBio] = useState(profile?.bio || "Penikmat kopi manual brew & tempat tenang untuk WFC di Jaksel.");
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
 
+  // Auth form state
+  const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authName, setAuthName] = useState("");
+  const [authRole, setAuthRole] = useState<"user" | "owner">("user");
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+
+  // Live health status
+  const [dbMode, setDbMode] = useState<"vercel-ephemeral" | "local-sqlite" | "offline">("local-sqlite");
+
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .getHealth()
+      .then((h) => {
+        if (active) setDbMode(h.mode);
+      })
+      .catch(() => {
+        if (active) setDbMode("offline");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const isDarkMode = settings?.theme === "dark";
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const openEditForm = () => {
+    setName(profile?.name || "");
+    setPhone(profile?.phone || "");
+    setBio(profile?.bio || "");
+    setIsEditing(true);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile({
+    const ok = await saveProfile({
       name: name.trim(),
-      email: email.trim(),
       phone: phone.trim(),
       bio: bio.trim(),
     });
-    setIsEditing(false);
-    toast("Profil berhasil diperbarui", "success");
+    if (ok) {
+      setIsEditing(false);
+      toast(authUser ? "Profil disimpan ke SQLite" : "Profil lokal diperbarui", "success");
+    }
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthSubmitting(true);
+    try {
+      if (authTab === "login") {
+        const ok = await login(authEmail, authPassword);
+        if (ok) {
+          setAuthPassword("");
+          toast("Berhasil masuk ke akun!", "success");
+        }
+      } else {
+        const ok = await register({
+          name: authName,
+          email: authEmail,
+          password: authPassword,
+          role: authRole,
+        });
+        if (ok) {
+          setAuthPassword("");
+          toast("Akun berhasil dibuat & langsung masuk!", "success");
+        }
+      }
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleDemoLogin = async (demoRole: AccountRole, label: string) => {
+    setAuthSubmitting(true);
+    try {
+      const ok = await loginDemo(demoRole);
+      if (ok) toast(`Masuk sebagai ${label}`, "success");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleToggleAutoLocation = () => {
+    const next = !settings.autoLocation;
+    updateSettings({ autoLocation: next });
+    if (next && typeof navigator !== "undefined" && "geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          let nearest = LOCATION_PRESETS[0];
+          let minDist = Infinity;
+          for (const p of LOCATION_PRESETS) {
+            const d = haversineKm(coords, p);
+            if (d < minDist) {
+              minDist = d;
+              nearest = p;
+            }
+          }
+          setUserLocation({
+            lat: coords.lat,
+            lng: coords.lng,
+            label: minDist <= 25 ? `GPS · Sekitar ${nearest.label.split(",")[0]}` : "GPS Lokasi Saya",
+          });
+          toast("Lokasi GPS diperbarui", "success");
+        },
+        () => {
+          toast("Deteksi GPS aktif (izin browser diperlukan saat digunakan)", "default");
+        },
+        { timeout: 6000 }
+      );
+    }
   };
 
   const handleExportData = () => {
@@ -105,11 +214,10 @@ export default function ProfilePage() {
               Akun &amp; Pengaturan
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Kelola profil dan preferensi aplikasi
+              {authUser ? `Masuk sebagai ${authUser.role}` : "Kelola akun dan preferensi aplikasi"}
             </p>
           </div>
 
-          {/* Quick Theme Toggle Button */}
           <ThemeToggle variant="icon" />
         </div>
       </header>
@@ -120,19 +228,17 @@ export default function ProfilePage() {
         <section className="bg-white dark:bg-[#0c0d12] rounded-2xl border border-[#c3c5d8]/30 dark:border-slate-800 p-4 shadow-xs space-y-3.5 transition-colors">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
-              {/* Avatar with Change Button */}
               <div className="relative shrink-0">
                 <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-[#003ec5]/30 dark:border-blue-500/40 bg-slate-800 shadow-sm">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={profile?.avatarUrl}
-                    alt={profile?.name}
+                  <SmartImage
+                    src={profile?.avatarUrl || DEFAULT_AVATAR_URL}
+                    alt={profile?.name || "Profil"}
                     className="w-full h-full object-cover"
                   />
                 </div>
                 <button
                   onClick={() => setAvatarModalOpen(true)}
-                  className="tactile-pop absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#003ec5] text-white flex items-center justify-center shadow-md border-2 border-white dark:border-slate-900"
+                  className="tactile-pop absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#003ec5] text-white flex items-center justify-center shadow-md border-2 border-white dark:border-slate-900 cursor-pointer"
                   title="Ganti Foto Profil"
                   type="button"
                 >
@@ -145,35 +251,39 @@ export default function ProfilePage() {
                   <h2 className="text-base font-bold text-[#131b2e] dark:text-white truncate">
                     {profile?.name}
                   </h2>
-                  <span
-                    className="material-symbols-outlined text-[#003ec5] text-[16px] shrink-0"
-                    style={{ fontVariationSettings: "'FILL' 1" }}
-                  >
-                    verified
-                  </span>
+                  {authUser && (
+                    <span
+                      className="material-symbols-outlined text-[#003ec5] text-[16px] shrink-0"
+                      style={{ fontVariationSettings: "'FILL' 1" }}
+                    >
+                      verified
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-[#747687] dark:text-slate-400 truncate">
                   {profile?.email}
                 </p>
-                <div className="mt-1 flex items-center gap-1.5">
+                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#6ffbbe] dark:bg-emerald-950 text-[#002113] dark:text-emerald-300 text-[10px] font-extrabold">
                     <span>✨</span>
                     <span>{profile?.badge || "CocokIn Pro Explorer"}</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase">
+                    {authUser ? authUser.role : "Tamu"}
                   </span>
                 </div>
               </div>
             </div>
 
             <button
-              onClick={() => setIsEditing((v) => !v)}
-              className="tactile-pop px-3 py-1.5 rounded-full bg-[#f2f3ff] dark:bg-slate-800 hover:bg-[#eaedff] text-xs font-bold text-[#003ec5] dark:text-blue-400 border border-[#b7c4ff]/50 dark:border-slate-700 transition-colors shrink-0"
+              onClick={() => (isEditing ? setIsEditing(false) : openEditForm())}
+              className="tactile-pop px-3 py-1.5 rounded-full bg-[#f2f3ff] dark:bg-slate-800 hover:bg-[#eaedff] text-xs font-bold text-[#003ec5] dark:text-blue-400 border border-[#b7c4ff]/50 dark:border-slate-700 transition-colors shrink-0 cursor-pointer"
               type="button"
             >
               {isEditing ? "Batal" : "Edit"}
             </button>
           </div>
 
-          {/* Inline Edit Form */}
           {isEditing ? (
             <form onSubmit={handleSaveProfile} className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
               <div>
@@ -184,19 +294,6 @@ export default function ProfilePage() {
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full bg-[#f2f3ff] dark:bg-[#121319] border border-[#c3c5d8]/40 dark:border-slate-800 rounded-xl p-2 text-xs font-semibold text-[#131b2e] dark:text-white focus:outline-none focus:border-[#003ec5]"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[#747687] dark:text-slate-400 mb-1">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
                   className="w-full bg-[#f2f3ff] dark:bg-[#121319] border border-[#c3c5d8]/40 dark:border-slate-800 rounded-xl p-2 text-xs font-semibold text-[#131b2e] dark:text-white focus:outline-none focus:border-[#003ec5]"
                   required
                 />
@@ -228,7 +325,7 @@ export default function ProfilePage() {
 
               <button
                 type="submit"
-                className="tactile-pop w-full h-10 rounded-xl bg-[#003ec5] hover:bg-[#1d55f0] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm mt-1"
+                className="tactile-pop w-full h-10 rounded-xl bg-[#003ec5] hover:bg-[#1d55f0] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm mt-1 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">save</span>
                 <span>Simpan Perubahan</span>
@@ -241,7 +338,152 @@ export default function ProfilePage() {
           )}
         </section>
 
-        {/* 2. Activity Metrics Bento with Spring Hover/Tap */}
+        {/* 1B. Autentikasi & Multi-Peran */}
+        <section className="bg-white dark:bg-[#0c0d12] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-3">
+          <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-800">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-[#003ec5] text-[18px]">shield_person</span>
+              Akun &amp; Sesi Login
+            </h3>
+            {authUser && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await logout();
+                  toast("Berhasil keluar dari akun", "default");
+                }}
+                className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+              >
+                Keluar
+              </button>
+            )}
+          </div>
+
+          {/* 1-tap Demo Role Switcher */}
+          <div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
+              Ganti cepat akun demo (sandi semua akun demo: <code className="font-bold">cocokin123</code>):
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { role: "user" as AccountRole, label: "Explorer" },
+                { role: "owner" as AccountRole, label: "Pemilik" },
+                { role: "admin" as AccountRole, label: "Admin" },
+              ].map((item) => {
+                const active = authUser?.role === item.role;
+                return (
+                  <button
+                    key={item.role}
+                    type="button"
+                    disabled={authSubmitting}
+                    onClick={() => handleDemoLogin(item.role, item.label)}
+                    className={cn(
+                      "py-2 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer",
+                      active
+                        ? "bg-[#003ec5] text-white border-[#003ec5] shadow-xs"
+                        : "bg-[#f2f3ff] dark:bg-[#121319] border-[#c3c5d8]/40 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-blue-400"
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {!authUser && (
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+              <div className="flex gap-1 bg-slate-100 dark:bg-white/5 p-1 rounded-xl text-xs">
+                <button
+                  type="button"
+                  onClick={() => setAuthTab("login")}
+                  className={cn(
+                    "flex-1 py-1.5 rounded-lg font-bold transition-colors cursor-pointer",
+                    authTab === "login" ? "bg-white dark:bg-[#151722] text-[#003ec5] dark:text-blue-400 shadow-2xs" : "text-slate-500"
+                  )}
+                >
+                  Masuk
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthTab("register")}
+                  className={cn(
+                    "flex-1 py-1.5 rounded-lg font-bold transition-colors cursor-pointer",
+                    authTab === "register" ? "bg-white dark:bg-[#151722] text-[#003ec5] dark:text-blue-400 shadow-2xs" : "text-slate-500"
+                  )}
+                >
+                  Daftar Baru
+                </button>
+              </div>
+
+              <form onSubmit={handleAuthSubmit} className="space-y-2">
+                {authTab === "register" && (
+                  <>
+                    <input
+                      type="text"
+                      value={authName}
+                      onChange={(e) => setAuthName(e.target.value)}
+                      placeholder="Nama lengkap"
+                      required
+                      className="w-full bg-[#f2f3ff] dark:bg-[#121319] border border-[#c3c5d8]/40 dark:border-slate-800 rounded-xl p-2 text-xs text-[#131b2e] dark:text-white focus:outline-none focus:border-[#003ec5]"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setAuthRole("user")}
+                        className={cn(
+                          "py-1.5 rounded-xl border font-bold cursor-pointer",
+                          authRole === "user"
+                            ? "border-[#003ec5] bg-blue-50 dark:bg-blue-950/50 text-[#003ec5] dark:text-blue-300"
+                            : "border-slate-200 dark:border-slate-800 text-slate-500"
+                        )}
+                      >
+                        Pengunjung
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAuthRole("owner")}
+                        className={cn(
+                          "py-1.5 rounded-xl border font-bold cursor-pointer",
+                          authRole === "owner"
+                            ? "border-[#003ec5] bg-blue-50 dark:bg-blue-950/50 text-[#003ec5] dark:text-blue-300"
+                            : "border-slate-200 dark:border-slate-800 text-slate-500"
+                        )}
+                      >
+                        Pemilik Tempat
+                      </button>
+                    </div>
+                  </>
+                )}
+                <input
+                  type="email"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="Email (misal: budi@cocokin.id)"
+                  required
+                  className="w-full bg-[#f2f3ff] dark:bg-[#121319] border border-[#c3c5d8]/40 dark:border-slate-800 rounded-xl p-2 text-xs text-[#131b2e] dark:text-white focus:outline-none focus:border-[#003ec5]"
+                />
+                <input
+                  type="password"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="Kata sandi (minimal 6 karakter)"
+                  required
+                  className="w-full bg-[#f2f3ff] dark:bg-[#121319] border border-[#c3c5d8]/40 dark:border-slate-800 rounded-xl p-2 text-xs text-[#131b2e] dark:text-white focus:outline-none focus:border-[#003ec5]"
+                />
+                <button
+                  type="submit"
+                  disabled={authSubmitting}
+                  className="w-full h-9 rounded-xl bg-[#003ec5] hover:bg-[#1d55f0] text-white text-xs font-bold disabled:opacity-60 cursor-pointer"
+                >
+                  {authSubmitting ? "Memproses..." : authTab === "login" ? "Masuk" : "Buat Akun"}
+                </button>
+              </form>
+            </div>
+          )}
+        </section>
+
+        {/* 2. Activity Metrics Bento */}
         <section className="grid grid-cols-3 gap-2.5">
           <Link href="/saved" className="block">
             <motion.div
@@ -300,7 +542,7 @@ export default function ProfilePage() {
           </Link>
         </section>
 
-        {/* 3. Preferensi Default Pencarian */}
+        {/* 3. Preferensi Default Pencarian (Interactive) */}
         <section className="bg-white dark:bg-[#0c0d12] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-3 transition-colors">
           <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-800">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
@@ -312,25 +554,63 @@ export default function ProfilePage() {
 
           <div className="space-y-3 text-xs">
             {/* Default Budget */}
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-bold text-slate-900 dark:text-white tracking-tight">Maksimal Budget per Kunjungan</p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">Acuan filter rekomendasi</p>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <p className="font-bold text-slate-900 dark:text-white tracking-tight">Maksimal Budget Default</p>
+                <span className="font-extrabold tabular-nums text-[#003ec5] dark:text-blue-400">
+                  {formatRupiahShort(preferences.maxBudget)}
+                </span>
               </div>
-              <span className="font-extrabold tabular-nums text-[#003ec5] dark:text-blue-400 bg-[#f2f3ff] dark:bg-[#121319] px-2.5 py-1 rounded-full border border-[#b7c4ff]/40 dark:border-slate-800 tracking-tight">
-                {formatRupiahShort(preferences.maxBudget)}
-              </span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[50_000, 100_000, 150_000, 300_000].map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => {
+                      setPreferences({ maxBudget: val });
+                      toast(`Budget default diatur ke ${formatRupiahShort(val)}`, "success");
+                    }}
+                    className={cn(
+                      "py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer tabular-nums",
+                      preferences.maxBudget === val
+                        ? "bg-[#003ec5] text-white border-[#003ec5]"
+                        : "bg-[#f2f3ff] dark:bg-[#121319] border-[#c3c5d8]/40 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+                    )}
+                  >
+                    {formatRupiahShort(val)}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Default Distance */}
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-bold text-slate-900 dark:text-white tracking-tight">Maksimal Radius Jarak</p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">Jarak tempuh optimal</p>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <p className="font-bold text-slate-900 dark:text-white tracking-tight">Radius Jarak Default</p>
+                <span className="font-extrabold tabular-nums text-[#003ec5] dark:text-blue-400">
+                  {preferences.maxDistanceKm} km
+                </span>
               </div>
-              <span className="font-extrabold tabular-nums text-[#003ec5] dark:text-blue-400 bg-[#f2f3ff] dark:bg-[#121319] px-2.5 py-1 rounded-full border border-[#b7c4ff]/40 dark:border-slate-800 tracking-tight">
-                {preferences.maxDistanceKm} km
-              </span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[5, 10, 15, 25].map((km) => (
+                  <button
+                    key={km}
+                    type="button"
+                    onClick={() => {
+                      setPreferences({ maxDistanceKm: km });
+                      toast(`Radius default diatur ke ${km} km`, "success");
+                    }}
+                    className={cn(
+                      "py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer tabular-nums",
+                      preferences.maxDistanceKm === km
+                        ? "bg-[#003ec5] text-white border-[#003ec5]"
+                        : "bg-[#f2f3ff] dark:bg-[#121319] border-[#c3c5d8]/40 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+                    )}
+                  >
+                    {km} km
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Default Home Base Location */}
@@ -338,8 +618,7 @@ export default function ProfilePage() {
               <p className="font-bold text-slate-900 dark:text-white mb-1.5 tracking-tight">Titik Lokasi Utama</p>
               <div className="grid grid-cols-3 gap-1.5">
                 {LOCATION_PRESETS.slice(0, 6).map((loc) => {
-                  const isSelected =
-                    loc.lat === userLocation.lat && loc.lng === userLocation.lng;
+                  const isSelected = loc.lat === userLocation.lat && loc.lng === userLocation.lng;
                   return (
                     <motion.button
                       key={loc.label}
@@ -388,24 +667,50 @@ export default function ProfilePage() {
                   </p>
                 </div>
               </div>
-
               <ThemeToggle variant="pill" />
             </div>
 
-            {/* Notification Reminders with Spring Toggle */}
+            {/* Auto GPS Location Toggle */}
             <div className="pt-3 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <span className="material-symbols-outlined text-[#003ec5] text-[20px]">
-                  notifications_active
-                </span>
+                <span className="material-symbols-outlined text-[#003ec5] text-[20px]">my_location</span>
                 <div>
-                  <p className="font-bold text-slate-900 dark:text-white tracking-tight">Pengingat Jadwal Kunjungan</p>
+                  <p className="font-bold text-slate-900 dark:text-white tracking-tight">Deteksi Lokasi Otomatis</p>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Notifikasi sebelum waktu kedatangan
+                    Sesuaikan jarak dengan GPS perangkat
                   </p>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={handleToggleAutoLocation}
+                className={cn(
+                  "relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer",
+                  settings.autoLocation ? "bg-[#003ec5]" : "bg-slate-300 dark:bg-slate-700"
+                )}
+              >
+                <motion.span
+                  layout
+                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                  className={cn(
+                    "inline-block h-4 w-4 rounded-full bg-white shadow-md",
+                    settings.autoLocation ? "translate-x-6" : "translate-x-1"
+                  )}
+                />
+              </button>
+            </div>
 
+            {/* Notification Reminders */}
+            <div className="pt-3 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="material-symbols-outlined text-[#003ec5] text-[20px]">notifications_active</span>
+                <div>
+                  <p className="font-bold text-slate-900 dark:text-white tracking-tight">Pengingat Jadwal Kunjungan</p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Tampilkan pengingat jadwal hari ini
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() =>
@@ -432,20 +737,17 @@ export default function ProfilePage() {
               </button>
             </div>
 
-            {/* Crowd Alerts with Spring Toggle */}
+            {/* Crowd Alerts */}
             <div className="pt-3 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <span className="material-symbols-outlined text-[#003ec5] text-[20px]">
-                  sensors
-                </span>
+                <span className="material-symbols-outlined text-[#003ec5] text-[20px]">sensors</span>
                 <div>
                   <p className="font-bold text-slate-900 dark:text-white tracking-tight">Peringatan Keramaian Real-time</p>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Pemberitahuan saat cafe favorit sedang sepi
+                    Banner info saat tempat favorit sedang sepi
                   </p>
                 </div>
               </div>
-
               <button
                 type="button"
                 onClick={() =>
@@ -475,9 +777,7 @@ export default function ProfilePage() {
             {/* Distance Units */}
             <div className="pt-3 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <span className="material-symbols-outlined text-[#003ec5] text-[20px]">
-                  straighten
-                </span>
+                <span className="material-symbols-outlined text-[#003ec5] text-[20px]">straighten</span>
                 <div>
                   <p className="font-bold text-[#131b2e] dark:text-white">Satuan Jarak</p>
                   <p className="text-[10px] text-[#747687] dark:text-slate-400">Format display pada kartu</p>
@@ -489,7 +789,7 @@ export default function ProfilePage() {
                   type="button"
                   onClick={() => updateSettings({ distanceUnit: "km" })}
                   className={cn(
-                    "px-2 py-0.5 rounded-md text-[10px] font-bold transition-all",
+                    "px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer",
                     settings.distanceUnit === "km"
                       ? "bg-[#003ec5] dark:bg-blue-600 text-white shadow-2xs"
                       : "text-[#747687] dark:text-slate-400"
@@ -501,7 +801,7 @@ export default function ProfilePage() {
                   type="button"
                   onClick={() => updateSettings({ distanceUnit: "m" })}
                   className={cn(
-                    "px-2 py-0.5 rounded-md text-[10px] font-bold transition-all",
+                    "px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer",
                     settings.distanceUnit === "m"
                       ? "bg-[#003ec5] dark:bg-blue-600 text-white shadow-2xs"
                       : "text-[#747687] dark:text-slate-400"
@@ -521,9 +821,25 @@ export default function ProfilePage() {
               <span className="material-symbols-outlined text-[#003ec5] dark:text-blue-400 text-[18px]">database</span>
               Penyimpanan &amp; Sinkronisasi Data
             </h3>
-            <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-500/20">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              SQLite Online
+            <span
+              className={cn(
+                "flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border",
+                dbMode === "offline"
+                  ? "text-rose-600 bg-rose-50 dark:bg-rose-950/60 border-rose-500/20"
+                  : "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500/20"
+              )}
+            >
+              <span
+                className={cn(
+                  "w-1.5 h-1.5 rounded-full",
+                  dbMode === "offline" ? "bg-rose-500" : "bg-emerald-500 animate-pulse"
+                )}
+              />
+              {dbMode === "vercel-ephemeral"
+                ? "Vercel Ephemeral"
+                : dbMode === "offline"
+                ? "Offline"
+                : "SQLite Online"}
             </span>
           </div>
 
@@ -531,7 +847,7 @@ export default function ProfilePage() {
             <button
               onClick={handleSyncNow}
               disabled={isSyncing}
-              className="tactile-pop w-full h-10 rounded-xl bg-[#f2f3ff] dark:bg-[#121319] hover:bg-[#eaedff] dark:hover:bg-[#1a1b24] text-[#003ec5] dark:text-blue-400 font-bold flex items-center justify-center gap-1.5 border border-[#b7c4ff]/40 dark:border-slate-800 transition-all"
+              className="tactile-pop w-full h-10 rounded-xl bg-[#f2f3ff] dark:bg-[#121319] hover:bg-[#eaedff] dark:hover:bg-[#1a1b24] text-[#003ec5] dark:text-blue-400 font-bold flex items-center justify-center gap-1.5 border border-[#b7c4ff]/40 dark:border-slate-800 transition-all cursor-pointer"
               type="button"
             >
               <span className={cn("material-symbols-outlined text-[17px]", isSyncing && "animate-spin")}>
@@ -542,7 +858,7 @@ export default function ProfilePage() {
 
             <button
               onClick={handleExportData}
-              className="tactile-pop w-full h-10 rounded-xl bg-white dark:bg-[#121319] hover:bg-[#f2f3ff] dark:hover:bg-[#1a1b24] text-[#131b2e] dark:text-white font-semibold flex items-center justify-center gap-1.5 border border-[#c3c5d8]/40 dark:border-slate-800 transition-all"
+              className="tactile-pop w-full h-10 rounded-xl bg-white dark:bg-[#121319] hover:bg-[#f2f3ff] dark:hover:bg-[#1a1b24] text-[#131b2e] dark:text-white font-semibold flex items-center justify-center gap-1.5 border border-[#c3c5d8]/40 dark:border-slate-800 transition-all cursor-pointer"
               type="button"
             >
               <span className="material-symbols-outlined text-[17px]">download</span>
@@ -550,17 +866,17 @@ export default function ProfilePage() {
             </button>
 
             <button
-              onClick={() => {
-                if (confirm("Reset seluruh data demo ke kondisi awal database?")) {
-                  resetDemo();
-                  toast("Data demo berhasil direset ke kondisi awal", "success");
+              onClick={async () => {
+                if (confirm("Reset seluruh data demo ke kondisi awal database? (Membutuhkan akun Admin)")) {
+                  const ok = await resetDemo();
+                  if (ok) toast("Data demo berhasil direset ke kondisi awal", "success");
                 }
               }}
-              className="tactile-pop w-full h-9 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-bold flex items-center justify-center gap-1 transition-all"
+              className="tactile-pop w-full h-9 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
               type="button"
             >
               <span className="material-symbols-outlined text-[16px]">restart_alt</span>
-              <span>Reset Seluruh Data Demo</span>
+              <span>Reset Seluruh Data Demo (Admin)</span>
             </button>
           </div>
         </section>
@@ -569,7 +885,7 @@ export default function ProfilePage() {
         <section className="bg-white dark:bg-[#0c0d12] rounded-2xl border border-[#c3c5d8]/30 dark:border-slate-800 p-4 shadow-xs space-y-2 text-xs transition-colors">
           <div className="flex items-center justify-between">
             <span className="font-semibold text-[#747687] dark:text-slate-400">Versi Aplikasi</span>
-            <span className="font-bold text-[#131b2e] dark:text-white">CocokIn v1.0.0</span>
+            <span className="font-bold text-[#131b2e] dark:text-white">CocokIn v1.1.0</span>
           </div>
           <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
             <span className="font-semibold text-[#747687] dark:text-slate-400">Status Sistem</span>
@@ -595,7 +911,7 @@ export default function ProfilePage() {
               <h3 className="text-sm font-bold text-[#131b2e] dark:text-white">Pilih Avatar Profil</h3>
               <button
                 onClick={() => setAvatarModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-[#f2f3ff] dark:bg-[#121319] flex items-center justify-center text-slate-500 dark:text-slate-400"
+                className="w-8 h-8 rounded-full bg-[#f2f3ff] dark:bg-[#121319] flex items-center justify-center text-slate-500 dark:text-slate-400 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-sm">close</span>
               </button>
@@ -606,16 +922,15 @@ export default function ProfilePage() {
                 <button
                   key={preset.label}
                   type="button"
-                  onClick={() => {
-                    updateProfile({ avatarUrl: preset.url });
+                  onClick={async () => {
+                    const ok = await saveProfile({ avatarUrl: preset.url });
                     setAvatarModalOpen(false);
-                    toast(`Avatar diubah: ${preset.label}`, "success");
+                    if (ok) toast(`Avatar diubah: ${preset.label}`, "success");
                   }}
-                  className="tactile-pop flex flex-col items-center gap-2 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-[#003ec5] dark:hover:border-blue-500 hover:bg-[#f2f3ff] dark:hover:bg-[#121319] transition-all text-center"
+                  className="tactile-pop flex flex-col items-center gap-2 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-[#003ec5] dark:hover:border-blue-500 hover:bg-[#f2f3ff] dark:hover:bg-[#121319] transition-all text-center cursor-pointer"
                 >
                   <div className="w-14 h-14 rounded-full overflow-hidden border border-slate-300 dark:border-slate-700 shadow-sm">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={preset.url} alt={preset.label} className="w-full h-full object-cover" />
+                    <SmartImage src={preset.url} alt={preset.label} className="w-full h-full object-cover" />
                   </div>
                   <span className="text-[11px] font-bold text-[#131b2e] dark:text-white truncate max-w-full">
                     {preset.label}
