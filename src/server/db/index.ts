@@ -58,6 +58,17 @@ export function getDatabase(): DatabaseSync {
   if (!columnNames.has("status")) {
     db.exec("ALTER TABLE visit_plans ADD COLUMN status TEXT NOT NULL DEFAULT 'scheduled';");
   }
+  const placeColumns = db.prepare("PRAGMA table_info(places)").all() as { name: string }[];
+  const placeColumnNames = new Set(placeColumns.map((c) => c.name));
+  if (!placeColumnNames.has("phone")) {
+    db.exec("ALTER TABLE places ADD COLUMN phone TEXT;");
+  }
+  if (!placeColumnNames.has("website")) {
+    db.exec("ALTER TABLE places ADD COLUMN website TEXT;");
+  }
+  if (!placeColumnNames.has("google_maps_url")) {
+    db.exec("ALTER TABLE places ADD COLUMN google_maps_url TEXT;");
+  }
   // Remove deprecated external video URLs blocked by CORP/ORB
   db.exec("UPDATE places SET video_url = NULL WHERE video_url LIKE '%assets.mixkit.co%';");
 

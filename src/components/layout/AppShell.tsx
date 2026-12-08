@@ -2,18 +2,26 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { useAppStore } from "@/store/app-store";
+import { useAppStore, useToast } from "@/store/app-store";
 import { BottomNav } from "./BottomNav";
+import { DesktopHeader } from "./DesktopHeader";
 import { Toaster } from "@/components/ui/Toaster";
 import { cn } from "@/lib/utils";
 
 /**
- * Mobile-first editorial app frame (430px centered column on warm stone backdrop; full width on reports print view).
+ * Adaptive AppShell:
+ * - "auto" (default): mobile-first 430px/768px below `lg`, expanding into full-width editorial desktop layout at `lg:`.
+ * - "mobile": locked 430px phone preview centered on desktop with a quick button to restore Desktop View.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const hasHydrated = useAppStore((s) => s.hasHydrated);
   const theme = useAppStore((s) => s.settings?.theme);
+  const layoutMode = useAppStore((s) => s.settings?.layoutMode ?? "auto");
+  const toggleLayoutMode = useAppStore((s) => s.toggleLayoutMode);
+  const toast = useToast((s) => s.show);
+
+  const desktopEnabled = layoutMode !== "mobile";
   const isReportPage = pathname.startsWith("/reports");
   const hideNav = pathname.startsWith("/place/") || isReportPage;
 
@@ -30,17 +38,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   return (
-    <div className="relative flex min-h-dvh justify-center bg-[#eae4da] dark:bg-[#0a0908] text-[#1c1917] dark:text-[#f5f1eb] antialiased selection:bg-[#b84a32] selection:text-white overflow-x-hidden transition-colors duration-200">
+    <div
+      className={cn(
+        "relative flex min-h-dvh justify-center bg-[#eae4da] dark:bg-[#0a0908] text-[#1c1917] dark:text-[#f5f1eb] antialiased selection:bg-[#b84a32] selection:text-white overflow-x-hidden transition-colors duration-200",
+        desktopEnabled && "lg:bg-[#f7f4ef] dark:lg:bg-[#11100e]"
+      )}
+    >
+      {!desktopEnabled && (
+        <button
+          type="button"
+          onClick={() => {
+            toggleLayoutMode();
+            toast("Tampilan Desktop diaktifkan", "success");
+          }}
+          className="no-print hidden lg:inline-flex fixed top-4 right-4 z-50 min-h-[44px] items-center gap-2 rounded-xl bg-[#b84a32] dark:bg-[#e06b51] hover:bg-[#9e3c27] text-white dark:text-[#11100e] px-4 py-2 text-xs font-bold shadow-md transition-colors"
+        >
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">desktop_windows</span>
+          <span>Tampilan Desktop</span>
+        </button>
+      )}
+
       <div
         className={cn(
           "print-full relative flex min-h-dvh w-full flex-col bg-[#f7f4ef] dark:bg-[#11100e] border-x border-[#e4ded4] dark:border-[#2e2a24] shadow-sm overflow-x-hidden transition-colors duration-200",
-          isReportPage ? "max-w-[920px]" : "max-w-[430px]"
+          desktopEnabled
+            ? isReportPage
+              ? "max-w-[920px] lg:max-w-none lg:border-x-0 lg:shadow-none lg:overflow-x-visible"
+              : "max-w-[430px] md:max-w-[768px] lg:max-w-none lg:border-x-0 lg:shadow-none lg:overflow-x-visible"
+            : isReportPage
+            ? "max-w-[920px]"
+            : "max-w-[430px]"
         )}
       >
-        <main className={cn("flex-1", !hideNav && "pb-24")}>
+        {desktopEnabled && <DesktopHeader />}
+        <main className={cn("flex-1", !hideNav && (desktopEnabled ? "pb-24 lg:pb-12" : "pb-24"))}>
           {hasHydrated ? children : <Splash />}
         </main>
-        {!hideNav && <BottomNav />}
+        {!hideNav && <BottomNav hideOnDesktop={desktopEnabled} />}
         <Toaster />
       </div>
     </div>

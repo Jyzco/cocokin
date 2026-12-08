@@ -47,11 +47,11 @@ export function PlaceCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.98 }}
-      transition={{ duration: 0.22, delay: Math.min(rank * 0.03, 0.18) }}
-      className="group relative overflow-hidden rounded-2xl bg-white dark:bg-[#1a1815] border border-[#e4ded4] dark:border-[#2e2a24] hover:border-[#b84a32]/50 dark:hover:border-[#e06b51]/50 transition-colors"
+      transition={{ duration: 0.22, delay: Math.min(rank * 0.025, 0.16) }}
+      className="group relative flex h-full flex-col overflow-hidden rounded-2xl bg-white dark:bg-[#1a1815] border border-[#e4ded4] dark:border-[#2e2a24] hover:border-[#b84a32]/50 dark:hover:border-[#e06b51]/50 transition-colors"
     >
-      <Link href={`/place/${place.id}`} className="block">
-        <div className="relative w-full aspect-[16/10] overflow-hidden bg-[#24211d]">
+      <Link href={`/place/${place.id}`} className="flex flex-1 flex-col">
+        <div className="relative w-full aspect-[16/10] shrink-0 overflow-hidden bg-[#24211d]">
           <SmartImage
             src={place.images[0]}
             alt={place.name}
@@ -98,7 +98,7 @@ export function PlaceCard({
         </div>
 
         {/* Card Body */}
-        <div className="p-3.5 space-y-1.5">
+        <div className="flex flex-1 flex-col p-3.5 gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[15px] font-bold tracking-tight text-[#1c1917] dark:text-[#f5f1eb] truncate group-hover:text-[#b84a32] dark:group-hover:text-[#e06b51] transition-colors">
               {place.name}
@@ -124,7 +124,7 @@ export function PlaceCard({
             {describeBudgetFit(place, maxBudget)}
           </p>
 
-          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#efece6] dark:border-[#2e2a24] text-xs">
+          <div className="mt-auto flex items-center justify-between gap-2 pt-2 border-t border-[#efece6] dark:border-[#2e2a24] text-xs">
             <span className="font-bold tabular-nums text-[#1c1917] dark:text-[#f5f1eb]">
               {formatPriceRange(place.priceMin, place.priceMax)}
             </span>

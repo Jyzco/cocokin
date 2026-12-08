@@ -40,6 +40,7 @@ export default function ProfilePage() {
   const logout = useAppStore((s) => s.logout);
   const saveProfile = useAppStore((s) => s.saveProfile);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const toggleLayoutMode = useAppStore((s) => s.toggleLayoutMode);
   const preferences = useAppStore((s) => s.preferences);
   const setPreferences = useAppStore((s) => s.setPreferences);
   const userLocation = useAppStore((s) => s.userLocation);
@@ -86,6 +87,8 @@ export default function ProfilePage() {
   }, []);
 
   const isDarkMode = settings?.theme === "dark";
+  const layoutMode = settings?.layoutMode ?? "auto";
+  const desktopEnabled = layoutMode !== "mobile";
 
   const openEditForm = () => {
     setName(profile?.name || "");
@@ -205,11 +208,16 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb] pb-24 transition-colors">
-      <header className="sticky top-0 z-40 bg-[#f7f4ef]/95 dark:bg-[#11100e]/95 backdrop-blur-md px-4 pt-4 pb-3 border-b border-[#e4ded4] dark:border-[#2e2a24]">
+    <div className="min-h-screen bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb] pb-24 lg:pb-12 transition-colors">
+      <header
+        className={cn(
+          "sticky top-0 z-40 bg-[#f7f4ef]/95 dark:bg-[#11100e]/95 backdrop-blur-md px-4 pt-4 pb-3 border-b border-[#e4ded4] dark:border-[#2e2a24]",
+          desktopEnabled && "lg:static lg:bg-transparent lg:backdrop-blur-none lg:border-b-0 lg:max-w-[1160px] lg:mx-auto lg:px-6 lg:pt-6 lg:pb-2"
+        )}
+      >
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-lg font-extrabold tracking-tight">Akun &amp; Pengaturan</h1>
+            <h1 className={cn("text-lg font-extrabold tracking-tight", desktopEnabled && "lg:text-2xl")}>Akun &amp; Pengaturan</h1>
             <p className="text-xs text-[#5c554d] dark:text-[#a89f94] mt-0.5">
               {authUser ? `Masuk sebagai ${authUser.role}` : "Kelola akun dan preferensi aplikasi"}
             </p>
@@ -223,12 +231,20 @@ export default function ProfilePage() {
               <span className="material-symbols-outlined text-[17px]" aria-hidden="true">description</span>
               <span>Laporan</span>
             </Link>
-            <ThemeToggle variant="icon" />
+            <div className={cn(desktopEnabled && "lg:hidden")}>
+              <ThemeToggle variant="icon" />
+            </div>
           </div>
         </div>
       </header>
 
-      <div className="px-4 mt-4 space-y-4">
+      <div
+        className={cn(
+          "px-4 mt-4 space-y-4",
+          desktopEnabled && "lg:max-w-[1160px] lg:mx-auto lg:px-6 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start lg:space-y-0"
+        )}
+      >
+        <div className={cn("space-y-4", desktopEnabled && "lg:col-span-5")}>
         {/* 1. User Profile Card */}
         <section className="bg-white dark:bg-[#0c0d12] rounded-2xl border border-[#c3c5d8]/30 dark:border-slate-800 p-4 shadow-xs space-y-3.5 transition-colors">
           <div className="flex items-start justify-between gap-3">
@@ -546,7 +562,9 @@ export default function ProfilePage() {
             </motion.div>
           </Link>
         </section>
+        </div>
 
+        <div className={cn("space-y-4", desktopEnabled && "lg:col-span-7")}>
         {/* 3. Preferensi Default Pencarian (Interactive) */}
         <section className="bg-white dark:bg-[#0c0d12] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-3 transition-colors">
           <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-800">
@@ -673,6 +691,57 @@ export default function ProfilePage() {
                 </div>
               </div>
               <ThemeToggle variant="pill" />
+            </div>
+
+            {/* Layout Mode Switcher (Desktop Otomatis / Mode Mobile) */}
+            <div className="pt-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="material-symbols-outlined text-[#b84a32] dark:text-[#e06b51] text-[20px]" aria-hidden="true">
+                  {desktopEnabled ? "desktop_windows" : "smartphone"}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-bold text-[#1c1917] dark:text-[#f5f1eb]">Mode Tata Letak Layar</p>
+                  <p className="text-[11px] text-[#5c554d] dark:text-[#a89f94]">
+                    {desktopEnabled ? "Desktop Otomatis (multi-kolom di layar lebar)" : "Bingkai Mobile 430px"}
+                  </p>
+                </div>
+              </div>
+              <div className="inline-flex items-center p-1 rounded-xl bg-[#efece6] dark:bg-[#24211d] border border-[#e4ded4] dark:border-[#2e2a24] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!desktopEnabled) {
+                      toggleLayoutMode();
+                      toast("Tampilan Desktop diaktifkan", "success");
+                    }
+                  }}
+                  className={cn(
+                    "min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors",
+                    desktopEnabled
+                      ? "bg-white dark:bg-[#1a1815] text-[#b84a32] dark:text-[#e06b51]"
+                      : "text-[#5c554d] dark:text-[#a89f94]"
+                  )}
+                >
+                  Desktop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (desktopEnabled) {
+                      toggleLayoutMode();
+                      toast("Mode Mobile 430px diaktifkan", "default");
+                    }
+                  }}
+                  className={cn(
+                    "min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors",
+                    !desktopEnabled
+                      ? "bg-white dark:bg-[#1a1815] text-[#b84a32] dark:text-[#e06b51]"
+                      : "text-[#5c554d] dark:text-[#a89f94]"
+                  )}
+                >
+                  Mobile
+                </button>
+              </div>
             </div>
 
             {/* Auto GPS Location Toggle */}
@@ -900,6 +969,7 @@ export default function ProfilePage() {
             </span>
           </div>
         </section>
+        </div>
       </div>
 
       {/* Avatar Switcher Modal */}

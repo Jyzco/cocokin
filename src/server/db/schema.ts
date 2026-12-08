@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS places (
   owner_name TEXT,
   submitted_at TEXT,
   verified_at TEXT,
+  phone TEXT,
+  website TEXT,
+  google_maps_url TEXT,
   created_at TEXT DEFAULT (datetime('now'))
 );
 

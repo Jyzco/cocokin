@@ -20,6 +20,7 @@ export default function ManagePage() {
   const ownerName = useAppStore((s) => s.ownerName);
   const authUser = useAppStore((s) => s.authUser);
   const profile = useAppStore((s) => s.profile);
+  const desktopEnabled = useAppStore((s) => (s.settings?.layoutMode ?? "auto") !== "mobile");
   const loginDemo = useAppStore((s) => s.loginDemo);
 
   const verifyPlace = useAppStore((s) => s.verifyPlace);
@@ -47,6 +48,7 @@ export default function ManagePage() {
 
   const pendingPlaces = useMemo(() => places.filter((p) => p.verification === "pending"), [places]);
   const verifiedPlaces = useMemo(() => places.filter((p) => p.verification === "verified"), [places]);
+  const rejectedPlaces = useMemo(() => places.filter((p) => p.verification === "rejected"), [places]);
 
   const myPlaces = useMemo(() => {
     if (showAllPlacesInDemo) return places;
@@ -98,13 +100,18 @@ export default function ManagePage() {
   const avatarSrc = authUser?.avatarUrl || profile.avatarUrl || DEFAULT_AVATAR_URL;
 
   return (
-    <div className="min-h-screen bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb] pb-24 transition-colors duration-200">
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-40 flex justify-between items-center px-4 h-16 bg-[#f7f4ef]/95 dark:bg-[#11100e]/95 backdrop-blur-md border-b border-[#e4ded4] dark:border-[#2e2a24]">
+    <div className="min-h-screen bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb] pb-24 lg:pb-12 transition-colors duration-200">
+      {/* Adaptive Header */}
+      <header
+        className={cn(
+          "sticky top-0 z-40 flex justify-between items-center px-4 h-16 bg-[#f7f4ef]/95 dark:bg-[#11100e]/95 backdrop-blur-md border-b border-[#e4ded4] dark:border-[#2e2a24]",
+          desktopEnabled && "lg:static lg:bg-transparent lg:backdrop-blur-none lg:border-b-0 lg:max-w-[1280px] lg:mx-auto lg:px-6 lg:pt-6 lg:h-auto"
+        )}
+      >
         <div className="min-w-0">
-          <h1 className="text-base font-extrabold tracking-tight truncate">Kelola Tempat</h1>
-          <p className="text-[11px] text-[#5c554d] dark:text-[#a89f94] truncate">
-            {authUser ? `${authUser.name} (${authUser.role})` : "Portal Pemilik & Admin"}
+          <h1 className={cn("text-base font-extrabold tracking-tight truncate", desktopEnabled && "lg:text-2xl")}>Kelola Tempat</h1>
+          <p className="text-[11px] lg:text-xs text-[#5c554d] dark:text-[#a89f94] truncate">
+            {authUser ? `${authUser.name} (${authUser.role})` : "Portal Pemilik Tempat & Admin Kurator"}
           </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -116,7 +123,9 @@ export default function ManagePage() {
             <span className="material-symbols-outlined text-[17px]" aria-hidden="true">description</span>
             <span>Laporan</span>
           </Link>
-          <ThemeToggle variant="icon" />
+          <div className={cn(desktopEnabled && "lg:hidden")}>
+            <ThemeToggle variant="icon" />
+          </div>
           <button
             type="button"
             onClick={async () => {
@@ -138,7 +147,28 @@ export default function ManagePage() {
         </div>
       </header>
 
-      <div className="pt-4 px-4 space-y-4">
+      <div className={cn("pt-4 px-4 space-y-4", desktopEnabled && "lg:max-w-[1280px] lg:mx-auto lg:px-6 lg:space-y-6")}>
+        {/* Desktop KPI Overview */}
+        {desktopEnabled && (
+          <div className="hidden lg:grid lg:grid-cols-4 gap-3">
+            <div className="rounded-2xl bg-white dark:bg-[#1a1815] p-3.5 border border-[#e4ded4] dark:border-[#2e2a24]">
+              <p className="text-[11px] font-semibold text-[#5c554d] dark:text-[#a89f94]">Total Tempat</p>
+              <p className="text-xl font-extrabold tabular-nums mt-0.5">{places.length}</p>
+            </div>
+            <div className="rounded-2xl bg-white dark:bg-[#1a1815] p-3.5 border border-[#e4ded4] dark:border-[#2e2a24]">
+              <p className="text-[11px] font-semibold text-[#5c554d] dark:text-[#a89f94]">Terverifikasi</p>
+              <p className="text-xl font-extrabold tabular-nums text-[#2a6f4e] dark:text-[#52b788] mt-0.5">{verifiedPlaces.length}</p>
+            </div>
+            <div className="rounded-2xl bg-white dark:bg-[#1a1815] p-3.5 border border-[#e4ded4] dark:border-[#2e2a24]">
+              <p className="text-[11px] font-semibold text-[#5c554d] dark:text-[#a89f94]">Menunggu Verifikasi</p>
+              <p className="text-xl font-extrabold tabular-nums text-[#c27d23] dark:text-[#e9a84c] mt-0.5">{pendingPlaces.length}</p>
+            </div>
+            <div className="rounded-2xl bg-white dark:bg-[#1a1815] p-3.5 border border-[#e4ded4] dark:border-[#2e2a24]">
+              <p className="text-[11px] font-semibold text-[#5c554d] dark:text-[#a89f94]">Perlu Perbaikan</p>
+              <p className="text-xl font-extrabold tabular-nums text-[#b84a32] dark:text-[#e06b51] mt-0.5">{rejectedPlaces.length}</p>
+            </div>
+          </div>
+        )}
         {/* Auth Guard Banner when role doesn't have permission */}
         {((role === "owner" && !canManagePlaces) || (role === "admin" && !canModerate)) && (
           <section className="mt-2 rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-amber-50/90 dark:bg-amber-950/30 p-3.5 space-y-2.5">
@@ -286,7 +316,7 @@ export default function ManagePage() {
             </div>
 
             {/* Owner Places List */}
-            <div className="space-y-3.5">
+            <div className={cn("grid grid-cols-1 gap-3.5", desktopEnabled && "lg:grid-cols-2 lg:gap-4")}>
               {myPlaces.map((p) => {
                 const isPending = p.verification === "pending";
                 const isRejected = p.verification === "rejected";
@@ -506,7 +536,7 @@ export default function ManagePage() {
 
             {/* Pending List */}
             {pendingPlaces.length > 0 ? (
-              <div className="space-y-3.5">
+              <div className={cn("grid grid-cols-1 gap-3.5", desktopEnabled && "lg:grid-cols-2 lg:gap-4")}>
                 {pendingPlaces.map((p) => (
                   <article
                     key={p.id}

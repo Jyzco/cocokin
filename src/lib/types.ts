@@ -94,6 +94,9 @@ export interface Place {
   ownerName?: string;
   submittedAt?: string;
   verifiedAt?: string;
+  phone?: string;
+  website?: string;
+  googleMapsUrl?: string;
 }
 
 /** The user's search preferences (Smart Filter). */

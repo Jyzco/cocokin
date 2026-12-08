@@ -12,7 +12,7 @@ const TABS = [
   { href: "/profile", label: "Akun", icon: "person" },
 ] as const;
 
-export function BottomNav() {
+export function BottomNav({ hideOnDesktop = false }: { hideOnDesktop?: boolean }) {
   const pathname = usePathname();
   const upcoming = useAppStore((s) => {
     const today = toDateKey(new Date());
@@ -23,7 +23,10 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Navigasi Utama"
-      className="no-print fixed bottom-3 left-1/2 z-50 flex min-h-[60px] w-[calc(100%-1.5rem)] max-w-[406px] -translate-x-1/2 items-center justify-between gap-1 rounded-2xl border border-[#e4ded4] bg-[#ffffff]/95 px-2 py-1.5 pb-safe shadow-md backdrop-blur-md dark:border-[#2e2a24] dark:bg-[#1a1815]/95"
+      className={cn(
+        "no-print fixed bottom-3 left-1/2 z-50 flex min-h-[60px] w-[calc(100%-1.5rem)] max-w-[406px] -translate-x-1/2 items-center justify-between gap-1 rounded-2xl border border-[#e4ded4] bg-[#ffffff]/95 px-2 py-1.5 pb-safe shadow-md backdrop-blur-md dark:border-[#2e2a24] dark:bg-[#1a1815]/95",
+        hideOnDesktop && "lg:hidden"
+      )}
     >
       {TABS.map(({ href, label, icon }) => {
         const active = href === "/" ? pathname === "/" : pathname.startsWith(href);

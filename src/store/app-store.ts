@@ -48,6 +48,7 @@ export interface UserProfile {
 
 export interface AppSettings {
   theme: "light" | "dark";
+  layoutMode?: "auto" | "mobile";
   notifications: {
     visitReminders: boolean;
     crowdAlerts: boolean;
@@ -58,8 +59,7 @@ export interface AppSettings {
   offlineCache: boolean;
 }
 
-export const DEFAULT_AVATAR_URL =
-  "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80";
+export const DEFAULT_AVATAR_URL = "/avatar-default.svg";
 
 const DEFAULT_PROFILE: UserProfile = {
   name: "Budi Santoso",
@@ -73,6 +73,7 @@ const DEFAULT_PROFILE: UserProfile = {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: "light",
+  layoutMode: "auto",
   notifications: {
     visitReminders: true,
     crowdAlerts: true,
@@ -129,6 +130,7 @@ interface AppState {
   saveProfile: (patch: Partial<UserProfile>) => Promise<boolean>;
   updateSettings: (patch: Partial<AppSettings>) => void;
   toggleTheme: () => void;
+  toggleLayoutMode: () => void;
 
   // Location
   setUserLocation: (location: Coordinates & { label: string }) => void;
@@ -314,6 +316,12 @@ export const useAppStore = create<AppState>()(
         const current = get().settings.theme;
         const next = current === "dark" ? "light" : "dark";
         get().updateSettings({ theme: next });
+      },
+
+      toggleLayoutMode: () => {
+        const current = get().settings.layoutMode ?? "auto";
+        const next = current === "mobile" ? "auto" : "mobile";
+        get().updateSettings({ layoutMode: next });
       },
 
       setUserLocation: (userLocation) => set({ userLocation }),
@@ -582,16 +590,29 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "cocokin-store",
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
-      partialize: ({ hasHydrated: _h, isSyncing: _s, authChecked: _a, ...rest }) => {
+      partialize: ({ hasHydrated: _h, isSyncing: _s, authChecked: _a, places: _p, ...rest }) => {
         void _h;
         void _s;
         void _a;
+        void _p;
         return Object.fromEntries(
           Object.entries(rest).filter(([, v]) => typeof v !== "function")
         ) as Partial<AppState>;
+      },
+      migrate: (persistedState: unknown, version: number) => {
+        if (!persistedState || typeof persistedState !== "object") return persistedState as AppState;
+        const state = { ...(persistedState as Record<string, unknown>) };
+        delete state.places;
+        if (version < 4) {
+          const loc = state.userLocation as { label?: string } | undefined;
+          if (!loc || loc.label === "Blok M, Jakarta Selatan") {
+            state.userLocation = USER_LOCATION;
+          }
+        }
+        return state as unknown as AppState;
       },
       onRehydrateStorage: () => (state) => {
         state?._setHydrated(true);

@@ -1,4 +1,5 @@
 import type { Place } from "./types";
+import semarangCafesRaw from "@/data/semarang-cafes.json";
 
 /**
  * Mock dataset — hangout spots around Jakarta Selatan (user mock location: Blok M).
@@ -1126,3 +1127,11 @@ export const SEED_PLACES: Place[] = [
     ownerName: "Pak Memet",
   },
 ];
+
+const CURATED_IDS = new Set(SEED_PLACES.map((p) => p.id));
+for (const cafe of semarangCafesRaw as Place[]) {
+  if (!CURATED_IDS.has(cafe.id)) {
+    CURATED_IDS.add(cafe.id);
+    SEED_PLACES.push(cafe);
+  }
+}

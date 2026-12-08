@@ -42,6 +42,7 @@ export default function ReportsPage() {
   const userLocation = useAppStore((s) => s.userLocation);
   const distanceUnit = useAppStore((s) => s.settings?.distanceUnit ?? "km");
   const profile = useAppStore((s) => s.profile);
+  const desktopEnabled = useAppStore((s) => (s.settings?.layoutMode ?? "auto") !== "mobile");
   const toast = useToast((s) => s.show);
 
   const { weather } = useWeather(userLocation.lat, userLocation.lng);
@@ -185,7 +186,12 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb] pb-12 px-4 pt-4 space-y-4">
+    <div
+      className={cn(
+        "min-h-screen bg-[#f7f4ef] dark:bg-[#11100e] text-[#1c1917] dark:text-[#f5f1eb] pb-12 px-4 pt-4 space-y-4",
+        desktopEnabled && "lg:max-w-[1160px] lg:mx-auto lg:px-6 lg:pt-6"
+      )}
+    >
       {/* Top Toolbar */}
       <div className="no-print flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e4ded4] dark:border-[#2e2a24]">
         <div className="flex items-center gap-2">

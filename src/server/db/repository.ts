@@ -45,6 +45,9 @@ export interface PlaceRow {
   owner_name: string | null;
   submitted_at: string | null;
   verified_at: string | null;
+  phone: string | null;
+  website: string | null;
+  google_maps_url: string | null;
 }
 
 export function rowToPlace(
@@ -89,6 +92,9 @@ export function rowToPlace(
     ownerName: row.owner_name || undefined,
     submittedAt: row.submitted_at || undefined,
     verifiedAt: row.verified_at || undefined,
+    phone: row.phone || undefined,
+    website: row.website || undefined,
+    googleMapsUrl: row.google_maps_url || undefined,
   };
 }
 
@@ -122,13 +128,15 @@ export class PlaceRepository {
           lat, lng, price_min, price_max, budget_level,
           crowd_level, crowd_updated_at, rating, review_count,
           open_time, close_time, video_url, menu_updated_at,
-          verification, rejection_reason, owner_name, submitted_at, verified_at
+          verification, rejection_reason, owner_name, submitted_at, verified_at,
+          phone, website, google_maps_url
         ) VALUES (
           ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?,
           ?, ?, ?, ?,
           ?, ?, ?, ?,
-          ?, ?, ?, ?, ?
+          ?, ?, ?, ?, ?,
+          ?, ?, ?
         )
       `);
 
@@ -165,7 +173,10 @@ export class PlaceRepository {
           p.rejectionReason || null,
           p.ownerName || null,
           p.submittedAt || null,
-          p.verifiedAt || null
+          p.verifiedAt || null,
+          p.phone || null,
+          p.website || null,
+          p.googleMapsUrl || null
         );
 
         p.images.forEach((img, idx) => insertImage.run(p.id, img, idx));
@@ -210,7 +221,64 @@ export class PlaceRepository {
     sql += " ORDER BY created_at DESC";
 
     const rows = db.prepare(sql).all(...params) as unknown as PlaceRow[];
-    return rows.map((r) => this.populatePlaceRelations(db, r));
+    if (rows.length === 0) return [];
+
+    const imagesMap = new Map<string, string[]>();
+    for (const r of db
+      .prepare("SELECT place_id, image_url FROM place_images ORDER BY sort_order ASC, id ASC")
+      .all() as { place_id: string; image_url: string }[]) {
+      const list = imagesMap.get(r.place_id);
+      if (list) list.push(r.image_url);
+      else imagesMap.set(r.place_id, [r.image_url]);
+    }
+
+    const atmosMap = new Map<string, Atmosphere[]>();
+    for (const r of db
+      .prepare("SELECT place_id, atmosphere FROM place_atmospheres")
+      .all() as { place_id: string; atmosphere: Atmosphere }[]) {
+      const list = atmosMap.get(r.place_id);
+      if (list) list.push(r.atmosphere);
+      else atmosMap.set(r.place_id, [r.atmosphere]);
+    }
+
+    const facsMap = new Map<string, Facility[]>();
+    for (const r of db
+      .prepare("SELECT place_id, facility FROM place_facilities")
+      .all() as { place_id: string; facility: Facility }[]) {
+      const list = facsMap.get(r.place_id);
+      if (list) list.push(r.facility);
+      else facsMap.set(r.place_id, [r.facility]);
+    }
+
+    const actsMap = new Map<string, Activity[]>();
+    for (const r of db
+      .prepare("SELECT place_id, activity FROM place_activities")
+      .all() as { place_id: string; activity: Activity }[]) {
+      const list = actsMap.get(r.place_id);
+      if (list) list.push(r.activity);
+      else actsMap.set(r.place_id, [r.activity]);
+    }
+
+    const menuMap = new Map<string, MenuItem[]>();
+    for (const r of db
+      .prepare("SELECT place_id, name, price, item_group FROM menu_items ORDER BY sort_order ASC, id ASC")
+      .all() as { place_id: string; name: string; price: number; item_group: string }[]) {
+      const item: MenuItem = { name: r.name, price: r.price, group: r.item_group };
+      const list = menuMap.get(r.place_id);
+      if (list) list.push(item);
+      else menuMap.set(r.place_id, [item]);
+    }
+
+    return rows.map((r) =>
+      rowToPlace(
+        r,
+        imagesMap.get(r.id) ?? [],
+        atmosMap.get(r.id) ?? [],
+        facsMap.get(r.id) ?? [],
+        actsMap.get(r.id) ?? [],
+        menuMap.get(r.id) ?? []
+      )
+    );
   }
 
   static getPlaceById(id: string): Place | null {

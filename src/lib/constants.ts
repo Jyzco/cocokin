@@ -85,11 +85,11 @@ export const labelOf = {
   facility: (v: Facility) => FACILITIES.find((f) => f.value === v)?.label ?? v,
 };
 
-/** Mock user location: Blok M, Jakarta Selatan */
+/** Default user location: Simpang Lima, Kota Semarang */
 export const USER_LOCATION: Coordinates & { label: string } = {
-  lat: -6.2443,
-  lng: 106.8004,
-  label: "Blok M, Jakarta Selatan",
+  lat: -6.9904,
+  lng: 110.4228,
+  label: "Simpang Lima, Kota Semarang",
 };
 
 export const LOCATION_PRESETS: (Coordinates & { label: string; desc: string })[] = [

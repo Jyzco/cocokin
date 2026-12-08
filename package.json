@@ -11,6 +11,7 @@
     "start": "next start -H 0.0.0.0 -p 3000",
     "lint": "eslint",
     "db:seed": "node scripts/seed-db.mjs",
+    "data:import-cafes": "node scripts/import-semarang-cafes.mjs",
     "tunnel": "tools\\cloudflared.exe tunnel --edge-ip-version 4 --protocol http2 --url http://localhost:3000"
   },
   "dependencies": {

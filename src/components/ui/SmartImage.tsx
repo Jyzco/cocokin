@@ -32,7 +32,6 @@ export function SmartImage({
   imgClassName,
 }: SmartImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
   const failed = !src || failedSrc === src;
   const fb = category ? FALLBACK[category] : null;
   const Icon = fb?.icon ?? ImageOff;
@@ -40,10 +39,6 @@ export function SmartImage({
 
   return (
     <div className={cn("relative overflow-hidden bg-[#efece6] dark:bg-[#24211d]", className)}>
-      {!loaded && !failed && (
-        <div className="absolute inset-0 z-0 bg-[#efece6] dark:bg-[#24211d]" />
-      )}
-
       {failed ? (
         <div
           className={cn(
@@ -63,13 +58,9 @@ export function SmartImage({
           loading={isHero ? "eager" : "lazy"}
           fetchPriority={fetchPriority}
           decoding="async"
-          onLoad={() => setLoaded(true)}
+          referrerPolicy="no-referrer"
           onError={() => setFailedSrc(src)}
-          className={cn(
-            "h-full w-full object-cover transition-opacity duration-200",
-            loaded ? "opacity-100" : "opacity-0",
-            imgClassName
-          )}
+          className={cn("h-full w-full object-cover", imgClassName)}
         />
       )}
     </div>
